@@ -13,9 +13,25 @@ import torch.nn.functional as F
 from comfy_api.latest import ComfyExtension, IO, Types
 from typing_extensions import override
 
+from .apple_3d import _FLITO_VARIANTS, run_apple_flito_mlx, run_apple_sharp_mps
+from .scene_tools import (
+    _vertex_cluster_decimate,
+    build_convex_collision_mesh,
+    export_engine_lod_pack,
+    merge_da3_multiview_to_mesh,
+    sample_sharp_keyframes,
+    scatter_props_on_terrain,
+    split_layered_scene,
+)
 from .tatami_mlx import make_seamless_separable, run_tatami_pbr_mlx
+from .terrain_pro import (
+    blend_pbr_sets,
+    compute_biome_splatmap,
+    export_heightmap_files,
+    run_terrain_erosion,
+)
 
-_MODEL_CACHE: dict[tuple[str, str, int | None], Any] = {}
+_MODEL_CACHE: dict[Any, Any] = {}
 
 _QUANT_OPTIONS: dict[str, int | None] = {
     "8-bit (recommended)": 8,
@@ -558,6 +574,498 @@ class AtlantisHeightmapToTerrain(IO.ComfyNode):
         return IO.NodeOutput(mesh)
 
 
+class AtlantisAppleSHARP(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisAppleSHARP",
+            display_name="Apple SHARP Photo to 3D Scene Splat (MPS)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple ML Research SHARP (non-commercial research license): predicts a metric-scale 3D Gaussian Splat "
+                "scene (.ply + native ComfyUI SPLAT) from a single photograph in ~1 second on Apple Silicon MPS."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Single scene photograph (room, street, landscape, concept art)."),
+                IO.Float.Input(
+                    "focal_length_mm",
+                    default=30.0,
+                    min=0.0,
+                    max=200.0,
+                    step=1.0,
+                    tooltip="35mm-equivalent focal length (0 = auto 30mm wide/standard).",
+                ),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.File3DSplatAny.Output(display_name="ply_file"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, image: torch.Tensor, focal_length_mm: float, unload_after: bool) -> IO.NodeOutput:
+        splat, file3d = run_apple_sharp_mps(
+            image=image,
+            focal_length_mm=focal_length_mm,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(splat, file3d)
+
+
+class AtlantisAppleFLiToMLX(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisAppleFLiToMLX",
+            display_name="Apple FLiTo Image to 3D Splat (Native MLX)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Pure Apple Silicon MLX runtime for Apple ML Research FLiTo (non-commercial research license): "
+                "1-step or 4-step single-image to view-dependent 3D Gaussian Splat (degree-3 SH) — wire into "
+                "PreviewGaussianSplat, SaveGaussianSplat, or SplatToMesh -> SaveGLB."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Object photo or isolated asset render (centered on clean background)."),
+                IO.Combo.Input(
+                    "model_variant",
+                    options=list(_FLITO_VARIANTS.keys()),
+                    default=list(_FLITO_VARIANTS.keys())[0],
+                ),
+                IO.Int.Input("seed", default=42, min=0, max=2**31 - 1, control_after_generate=True),
+                IO.Float.Input(
+                    "occupancy_threshold",
+                    default=0.5,
+                    min=0.1,
+                    max=0.9,
+                    step=0.05,
+                    tooltip="Voxel occupancy probability cutoff for 64^3 surface cells.",
+                ),
+                IO.Boolean.Input("unload_after", default=True),
+                IO.Mask.Input(
+                    "foreground_mask",
+                    optional=True,
+                    tooltip="Optional foreground alpha mask (1.0 = object, 0.0 = background).",
+                ),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.File3DSplatAny.Output(display_name="ply_file"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        model_variant: str,
+        seed: int,
+        occupancy_threshold: float,
+        unload_after: bool,
+        foreground_mask: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        splat, file3d = run_apple_flito_mlx(
+            image=image,
+            mask=foreground_mask,
+            variant=model_variant,
+            seed=seed,
+            occupancy_threshold=occupancy_threshold,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(splat, file3d)
+
+
+class AtlantisTerrainErosionAndBiomes(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisTerrainErosionAndBiomes",
+            display_name="Atlantis Terrain Erosion, Biomes & UE/Unity Export",
+            category="worldbuilding/atlantis",
+            description=(
+                "Applies hydraulic & thermal erosion to AI heightmaps, computes elevation/slope biome splatmaps "
+                "(grass, cliff, valley, snow), and exports 16-bit PNG & Unreal/Unity .r16 RAW landscapes."
+            ),
+            inputs=[
+                IO.Image.Input("height", tooltip="Input grayscale heightmap or depth image."),
+                IO.Int.Input("erosion_iterations", default=40, min=0, max=200, step=5),
+                IO.Float.Input("erosion_strength", default=0.35, min=0.0, max=1.0, step=0.05),
+                IO.Float.Input("thermal_talus", default=0.45, min=0.0, max=2.0, step=0.05),
+                IO.Float.Input("ridge_sharpness", default=0.0, min=0.0, max=1.0, step=0.05),
+                IO.Float.Input("cliff_slope_threshold", default=0.35, min=0.05, max=1.5, step=0.05),
+                IO.Float.Input("snow_altitude", default=0.72, min=0.2, max=0.98, step=0.02),
+                IO.Float.Input("beach_altitude", default=0.18, min=0.02, max=0.6, step=0.02),
+                IO.Boolean.Input("export_16bit_png", default=True),
+                IO.Boolean.Input("export_r16_raw", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/terrain_height"),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="eroded_height"),
+                IO.Image.Output(display_name="biome_splatmap_rgb"),
+                IO.Mask.Output(display_name="snow_mask"),
+                IO.Mask.Output(display_name="cliff_mask"),
+                IO.Mask.Output(display_name="valley_mask"),
+                IO.String.Output(display_name="export_path"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        height: torch.Tensor,
+        erosion_iterations: int,
+        erosion_strength: float,
+        thermal_talus: float,
+        ridge_sharpness: float,
+        cliff_slope_threshold: float,
+        snow_altitude: float,
+        beach_altitude: float,
+        export_16bit_png: bool,
+        export_r16_raw: bool,
+        filename_prefix: str,
+    ) -> IO.NodeOutput:
+        h_in = height[0, :, :, :3].detach().cpu().to(torch.float32).mean(dim=-1).numpy()
+        eroded = run_terrain_erosion(h_in, erosion_iterations, erosion_strength, thermal_talus, ridge_sharpness)
+        grass, cliff, valley, snow = compute_biome_splatmap(eroded, cliff_slope_threshold, snow_altitude, beach_altitude)
+        saved_paths = export_heightmap_files(eroded, filename_prefix, export_16bit_png, export_r16_raw)
+
+        eroded_img = torch.from_numpy(eroded).unsqueeze(0).unsqueeze(-1).repeat(1, 1, 1, 3)
+        splat_rgb = torch.from_numpy(np.stack([grass, cliff, valley], axis=-1)).unsqueeze(0).clamp(0.0, 1.0)
+        return IO.NodeOutput(
+            eroded_img,
+            splat_rgb,
+            torch.from_numpy(snow).unsqueeze(0),
+            torch.from_numpy(cliff).unsqueeze(0),
+            torch.from_numpy(valley).unsqueeze(0),
+            saved_paths,
+        )
+
+
+class AtlantisPBRMaterialBlend(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisPBRMaterialBlend",
+            display_name="Atlantis PBR 2-Material Biome Blender",
+            category="worldbuilding/atlantis",
+            description=(
+                "Height-aware PBR blending between two full material sets (e.g. rock + snow or stone + moss) "
+                "driven by a biome/weathering mask, with unit-normal re-normalization and ORM packing."
+            ),
+            inputs=[
+                IO.Image.Input("basecolor_a"),
+                IO.Image.Input("basecolor_b"),
+                IO.Mask.Input("blend_mask", tooltip="0.0 = Material A, 1.0 = Material B (e.g. snow_mask or cliff_mask)."),
+                IO.Float.Input("height_contrast", default=0.35, min=0.0, max=1.0, step=0.05),
+                IO.Float.Input("mask_bias", default=0.0, min=-0.5, max=0.5, step=0.02),
+                IO.Float.Input("metallic", default=0.0, min=0.0, max=1.0, step=0.05),
+                IO.Image.Input("normal_a", optional=True),
+                IO.Image.Input("normal_b", optional=True),
+                IO.Image.Input("height_a", optional=True),
+                IO.Image.Input("height_b", optional=True),
+                IO.Image.Input("roughness_a", optional=True),
+                IO.Image.Input("roughness_b", optional=True),
+                IO.Image.Input("ao_a", optional=True),
+                IO.Image.Input("ao_b", optional=True),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="basecolor"),
+                IO.Image.Output(display_name="normal"),
+                IO.Image.Output(display_name="height"),
+                IO.Image.Output(display_name="roughness"),
+                IO.Image.Output(display_name="ao"),
+                IO.Image.Output(display_name="orm_map"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        basecolor_a: torch.Tensor,
+        basecolor_b: torch.Tensor,
+        blend_mask: torch.Tensor,
+        height_contrast: float,
+        mask_bias: float,
+        metallic: float,
+        normal_a: torch.Tensor | None = None,
+        normal_b: torch.Tensor | None = None,
+        height_a: torch.Tensor | None = None,
+        height_b: torch.Tensor | None = None,
+        roughness_a: torch.Tensor | None = None,
+        roughness_b: torch.Tensor | None = None,
+        ao_a: torch.Tensor | None = None,
+        ao_b: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        out = blend_pbr_sets(
+            basecolor_a=basecolor_a,
+            basecolor_b=basecolor_b,
+            blend_mask=blend_mask,
+            height_contrast=height_contrast,
+            mask_bias=mask_bias,
+            normal_a=normal_a,
+            normal_b=normal_b,
+            height_a=height_a,
+            height_b=height_b,
+            roughness_a=roughness_a,
+            roughness_b=roughness_b,
+            ao_a=ao_a,
+            ao_b=ao_b,
+            metallic=metallic,
+        )
+        return IO.NodeOutput(*out)
+
+
+class AtlantisSceneScatter(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisSceneScatter",
+            display_name="Atlantis Terrain Prop Scatter & Scene Composer",
+            category="worldbuilding/atlantis",
+            description=(
+                "Places, scales, rotates, and snaps 1–3 prop meshes onto exact terrain surface elevation & slope "
+                "using Poisson spacing and an optional biome density mask, outputting a unified scene MESH."
+            ),
+            inputs=[
+                IO.Mesh.Input("terrain_mesh"),
+                IO.Image.Input("height", tooltip="Same heightmap used to build terrain_mesh."),
+                IO.Mesh.Input("prop_mesh_1"),
+                IO.Float.Input("world_size", default=2.0, min=0.25, max=100.0, step=0.25),
+                IO.Float.Input("height_scale", default=0.35, min=-10.0, max=10.0, step=0.05),
+                IO.Int.Input("instance_count", default=35, min=1, max=500, step=1),
+                IO.Float.Input("min_scale", default=0.06, min=0.01, max=1.0, step=0.01),
+                IO.Float.Input("max_scale", default=0.16, min=0.01, max=1.0, step=0.01),
+                IO.Float.Input("max_slope_deg", default=35.0, min=0.0, max=90.0, step=1.0),
+                IO.Float.Input("min_spacing", default=0.10, min=0.0, max=5.0, step=0.02),
+                IO.Float.Input("align_to_normal", default=0.25, min=0.0, max=1.0, step=0.05),
+                IO.Boolean.Input("random_yaw", default=True),
+                IO.Float.Input("sink_offset", default=-0.01, min=-0.5, max=0.5, step=0.005),
+                IO.Int.Input("seed", default=42, min=0, max=2**31 - 1, control_after_generate=True),
+                IO.Mesh.Input("prop_mesh_2", optional=True),
+                IO.Mesh.Input("prop_mesh_3", optional=True),
+                IO.Mask.Input("density_mask", optional=True),
+            ],
+            outputs=[
+                IO.Mesh.Output(display_name="scene_mesh"),
+                IO.Mesh.Output(display_name="props_only_mesh"),
+                IO.Int.Output(display_name="placed_count"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        terrain_mesh: Types.MESH,
+        height: torch.Tensor,
+        prop_mesh_1: Types.MESH,
+        world_size: float,
+        height_scale: float,
+        instance_count: int,
+        min_scale: float,
+        max_scale: float,
+        max_slope_deg: float,
+        min_spacing: float,
+        align_to_normal: float,
+        random_yaw: bool,
+        sink_offset: float,
+        seed: int,
+        prop_mesh_2: Types.MESH | None = None,
+        prop_mesh_3: Types.MESH | None = None,
+        density_mask: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        props = [m for m in (prop_mesh_1, prop_mesh_2, prop_mesh_3) if m is not None]
+        combined, props_only, count = scatter_props_on_terrain(
+            terrain_mesh=terrain_mesh,
+            height_img=height,
+            prop_meshes=props,
+            density_mask=density_mask,
+            world_size=world_size,
+            height_scale=height_scale,
+            instance_count=instance_count,
+            min_scale=min_scale,
+            max_scale=max_scale,
+            max_slope_deg=max_slope_deg,
+            min_spacing=min_spacing,
+            align_to_normal=align_to_normal,
+            random_yaw=random_yaw,
+            sink_offset=sink_offset,
+            seed=seed,
+        )
+        return IO.NodeOutput(combined, props_only, count)
+
+
+class AtlantisLayeredSceneSplit(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisLayeredSceneSplit",
+            display_name="Atlantis Layered 3D Scene Depth Splitter",
+            category="worldbuilding/atlantis",
+            description=(
+                "Decomposes an image + depth map (MoGe / Depth Anything 3) into foreground cutout, midground, "
+                "sky dome, and dilated background-inpaint mask so 3D parallax worlds avoid rubber-sheet stretching."
+            ),
+            inputs=[
+                IO.Image.Input("image"),
+                IO.Image.Input("depth", tooltip="Depth or disparity map from MoGeRender / DA3Render."),
+                IO.Float.Input("fg_cutoff", default=0.35, min=0.05, max=0.90, step=0.02),
+                IO.Float.Input("bg_cutoff", default=0.78, min=0.10, max=0.98, step=0.02),
+                IO.Boolean.Input("invert_depth", default=False, tooltip="Enable if bright pixels represent NEAR objects (disparity)."),
+                IO.Int.Input("mask_dilate_px", default=12, min=0, max=64, step=2),
+                IO.Int.Input("feather_px", default=4, min=0, max=32, step=1),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="foreground_cutout"),
+                IO.Mask.Output(display_name="foreground_mask"),
+                IO.Mask.Output(display_name="midground_mask"),
+                IO.Mask.Output(display_name="sky_mask"),
+                IO.Mask.Output(display_name="background_inpaint_mask"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        depth: torch.Tensor,
+        fg_cutoff: float,
+        bg_cutoff: float,
+        invert_depth: bool,
+        mask_dilate_px: int,
+        feather_px: int,
+    ) -> IO.NodeOutput:
+        out = split_layered_scene(image, depth, fg_cutoff, bg_cutoff, invert_depth, mask_dilate_px, feather_px)
+        return IO.NodeOutput(*out)
+
+
+class AtlantisLODAndCollision(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisLODAndCollision",
+            display_name="Atlantis Game-Ready LOD Chain & Collision Exporter",
+            category="worldbuilding/atlantis",
+            description=(
+                "Generates LOD0/LOD1/LOD2 decimated meshes + watertight convex hull collision mesh, and optionally "
+                "exports a complete engine-named GLB bundle for Unreal (UCX_), Godot (-convcolonly), or Unity."
+            ),
+            inputs=[
+                IO.Mesh.Input("mesh"),
+                IO.Float.Input("lod1_ratio", default=0.40, min=0.05, max=0.90, step=0.05),
+                IO.Float.Input("lod2_ratio", default=0.15, min=0.03, max=0.70, step=0.02),
+                IO.Combo.Input(
+                    "engine_convention",
+                    options=[
+                        "Unreal Engine (LOD0-2 + UCX_)",
+                        "Godot (lod0-2 + -convcolonly)",
+                        "Unity / Generic (LOD0-2 + _collision)",
+                    ],
+                    default="Unreal Engine (LOD0-2 + UCX_)",
+                ),
+                IO.Boolean.Input("export_engine_pack", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/asset_pack"),
+            ],
+            outputs=[
+                IO.Mesh.Output(display_name="lod0_mesh"),
+                IO.Mesh.Output(display_name="lod1_mesh"),
+                IO.Mesh.Output(display_name="lod2_mesh"),
+                IO.Mesh.Output(display_name="collision_mesh"),
+                IO.String.Output(display_name="export_paths"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        mesh: Types.MESH,
+        lod1_ratio: float,
+        lod2_ratio: float,
+        engine_convention: str,
+        export_engine_pack: bool,
+        filename_prefix: str,
+    ) -> IO.NodeOutput:
+        lod1 = _vertex_cluster_decimate(mesh, lod1_ratio)
+        lod2 = _vertex_cluster_decimate(mesh, lod2_ratio)
+        collision = build_convex_collision_mesh(mesh)
+        saved = (
+            export_engine_lod_pack(mesh, lod1, lod2, collision, engine_convention, filename_prefix)
+            if export_engine_pack
+            else ""
+        )
+        return IO.NodeOutput(mesh, lod1, lod2, collision, saved)
+
+
+class AtlantisVideoKeyframeSample(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisVideoKeyframeSample",
+            display_name="Atlantis Multi-View Video Keyframe Sampler",
+            category="worldbuilding/atlantis",
+            description=(
+                "Selects the sharpest evenly spaced keyframes from a pan/orbit video batch (auto-skipping motion blur) "
+                "for Depth Anything 3 multi-view video-to-3D environment reconstruction."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Video frame batch from LoadVideo -> GetVideoComponents."),
+                IO.Int.Input("target_frames", default=12, min=2, max=48, step=1),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="keyframes"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, images: torch.Tensor, target_frames: int) -> IO.NodeOutput:
+        return IO.NodeOutput(sample_sharp_keyframes(images, target_frames))
+
+
+class AtlantisMultiViewDA3Merge(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        from comfy_extras.nodes_depth_anything_3 import DA3Geometry
+
+        return IO.Schema(
+            node_id="AtlantisMultiViewDA3Merge",
+            display_name="Atlantis Multi-View DA3 to Merged 3D Mesh",
+            category="worldbuilding/atlantis",
+            description=(
+                "Merges all world-aligned camera views from Depth Anything 3 (multiview mode) into one unified "
+                "vertex-colored 3D environment MESH ready for SaveGLB and AtlantisLODAndCollision."
+            ),
+            inputs=[
+                DA3Geometry.Input("da3_geometry"),
+                IO.Int.Input("decimation", default=2, min=1, max=8, step=1),
+                IO.Float.Input("discontinuity_threshold", default=0.04, min=0.0, max=1.0, step=0.01),
+                IO.Float.Input("confidence_threshold", default=0.15, min=0.0, max=1.0, step=0.02),
+                IO.Boolean.Input("use_sky_mask", default=True),
+            ],
+            outputs=[
+                IO.Mesh.Output(display_name="environment_mesh"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        da3_geometry: dict,
+        decimation: int,
+        discontinuity_threshold: float,
+        confidence_threshold: float,
+        use_sky_mask: bool,
+    ) -> IO.NodeOutput:
+        mesh = merge_da3_multiview_to_mesh(
+            da3_geometry=da3_geometry,
+            decimation=decimation,
+            discontinuity_threshold=discontinuity_threshold,
+            confidence_threshold=confidence_threshold,
+            use_sky_mask=use_sky_mask,
+        )
+        return IO.NodeOutput(mesh)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -566,6 +1074,15 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisSeamlessPBR,
             Atlantis360HDRISkybox,
             AtlantisHeightmapToTerrain,
+            AtlantisAppleSHARP,
+            AtlantisAppleFLiToMLX,
+            AtlantisTerrainErosionAndBiomes,
+            AtlantisPBRMaterialBlend,
+            AtlantisSceneScatter,
+            AtlantisLayeredSceneSplit,
+            AtlantisLODAndCollision,
+            AtlantisVideoKeyframeSample,
+            AtlantisMultiViewDA3Merge,
         ]
 
 

@@ -1,44 +1,48 @@
 # ComfyUI Atlantis Worldbuilding Studio
 
-Local 3D worldbuilding, game-ready PBR material synthesis, 360° HDRI skyboxes, and 3D terrain export for ComfyUI — engineered for **Apple Silicon (Metal MLX + MPS)** with zero external API calls.
+Local 3D worldbuilding, PBR material synthesis, 360° HDRI skyboxes, Apple Silicon MLX/MPS 3D Gaussian Splats, terrain erosion & biome export, prop scattering, layered parallax scene splitting, multi-view video-to-3D reconstruction, and game-ready LOD/collision export for ComfyUI — **100% local, zero external API calls**.
 
 ## Nodes (`worldbuilding/atlantis`)
 
-### 1. `MLX Comfy Tatami PBR (5 Maps)` (`MLXComfyTatamiPBR`)
-- Native Apple Silicon **MLX** port of [`Comfy-Org/Comfy-Tatami`](https://huggingface.co/Comfy-Org/Comfy-Tatami) (Apache-2.0) running the 60-layer `Qwen-Image-Edit-2509` transformer in **8-bit MLX** (`~24 GB` peak RAM, `0.99993` correlation vs BF16) or **4-bit MLX** (`~13 GB` RAM for 32 GB Macs).
-- Dynamic zero-reload LoRA switching generates all **5 matched PBR maps** (`basecolor`, `normal`, `height`, `roughness`, `ao`) from **one node** (`~2.65s/map` warm on M1 Ultra — **6.6× faster** than BF16 MPS).
-- Includes optional **`seamless_tiling`** mode using circular-padded VAE + diffusion context so all 5 PBR maps wrap smoothly across tile boundaries.
-- Automatically uses local `models/diffusion_models/qwen_image_edit_2509_bf16.safetensors` when present, or auto-downloads pre-quantized `mflux-community/qwen-image-edit-2509-mflux-q{8,4}` transformer shards and `Comfy-Org/Comfy-Tatami` LoRAs/VAEs/embeddings on first run.
+### PBR Materials & 360° Skyboxes
+1. **`MLX Comfy Tatami PBR (5 Maps)` (`MLXComfyTatamiPBR`)** — Native Apple Silicon **MLX** port of [`Comfy-Org/Comfy-Tatami`](https://huggingface.co/Comfy-Org/Comfy-Tatami) (Apache-2.0) running `Qwen-Image-Edit-2509` in 8-bit/6-bit/4-bit MLX with zero-reload LoRA switching (`~2.65s/map` warm on M1 Ultra, **6.6× faster** than BF16 MPS) and optional circular-padded **`seamless_tiling`**.
+2. **`Atlantis Seamless PBR & ORM Packer` (`AtlantisSeamlessPBR`)** — Synchronized 2-pass periodic seam-blending across all 5 PBR maps, **OpenGL ↔ DirectX** normal Y-flip, **ORM channel packing** (`R=AO, G=Roughness, B=Metallic`), and `NxN` tile preview.
+3. **`Atlantis PBR 2-Material Biome Blender` (`AtlantisPBRMaterialBlend`)** — Height-aware PBR blending between two full material sets (e.g., rock + snow or stone + moss) with unit-normal re-normalization and ORM packing.
+4. **`Atlantis 360° HDRI Skybox Builder & Exporter` (`Atlantis360HDRISkybox`)** — 360° horizontal seam repair, zenith/nadir pole blending, linear HDR highlight expansion, and pure-NumPy **Radiance `.hdr` (32-bit RGBE)** export.
 
-### 2. `Atlantis Seamless PBR & ORM Packer` (`AtlantisSeamlessPBR`)
-- Synchronized 2-pass separable raised-cosine periodic border wrapping across all 5 PBR maps (`basecolor`, `normal`, `height`, `roughness`, `ao`, `metallic`) with unit-vector normal re-normalization.
-- **OpenGL (`+Y Up` — Blender / Godot / Three.js) ↔ DirectX (`-Y Down` — Unreal / Unity)** normal-map convention switch.
-- Packs **`orm_map`** (`R = AO`, `G = Roughness`, `B = Metallic`) for glTF/GLB, Unreal Engine, Unity, Godot, and Three.js, plus an `NxN` **`tile_preview`** sheet to verify seamless repetition.
+### Apple ML Research 3D Gaussian Splats (Local MLX + MPS)
+5. **`Apple FLiTo Image to 3D Splat (Native MLX)` (`AtlantisAppleFLiToMLX`)** — Pure Apple Silicon **MLX** runtime for [`apple-aiml-research/ml-flito`](https://github.com/apple-aiml-research/ml-flito) (zero `pytorch3d`, `open3d`, or `lightning` required): 1-step (`~5.8s` warm on M1 Ultra) or 4-step single-image → view-dependent degree-3 SH 3D Gaussian Splat (`SPLAT` + `.ply`), wireable into ComfyUI's `SplatToMesh` → `SaveGLB`.
+6. **`Apple SHARP Photo to 3D Scene Splat (MPS)` (`AtlantisAppleSHARP`)** — Local MPS runtime for [`apple-aiml-research/ml-sharp`](https://github.com/apple-aiml-research/ml-sharp): single scene photo → metric-scale 3D Gaussian Splat scene (`~1.18M` Gaussians, `SPLAT` + `.ply`).
 
-### 3. `Atlantis 360° HDRI Skybox Builder & Exporter` (`Atlantis360HDRISkybox`)
-- Eliminates horizontal 360° wrap seams and zenith/nadir polar pinching on 2:1 equirectangular panoramas.
-- Decodes sRGB to linear light and expands bright sky/sun highlights by configurable EV stops (`hdr_exposure_stops`) so 3D engine IBL lighting casts crisp directional shadows.
-- Writes native **Radiance `.hdr` (32-bit RGBE)** files directly to `ComfyUI/output/`.
+> **License Notice (Apple AMLR):** `apple/FLiTo` and `apple/Sharp` pretrained checkpoints are released by Apple under the **Apple Machine Learning Research Model License (non-commercial research and testing only)**. For commercial production assets, use the included MIT-licensed `TRELLIS.2`, `MoGe`, and `Depth Anything 3` workflows.
 
-### 4. `Atlantis Heightmap to 3D PBR Terrain Mesh` (`AtlantisHeightmapToTerrain`)
-- Converts any heightmap/depth map plus optional `basecolor`, `normal`, and `orm_map` into a UV-mapped, normal/tangent-computed watertight **ComfyUI `MESH`** (with optional solid side-wall skirt & bottom cap).
-- Connects directly into ComfyUI's built-in `SaveGLB` and `MeshToFile3D` nodes.
+### Terrain, Scene Assembly, Parallax Worlds, Video-to-3D & Engine Export
+7. **`Atlantis Terrain Erosion, Biomes & UE/Unity Export` (`AtlantisTerrainErosionAndBiomes`)** — Vectorized hydraulic & thermal erosion, elevation/slope biome splatmaps (`grass`, `cliff`, `valley`, `snow`), plus true **16-bit PNG** and **Unreal/Unity `.r16` RAW** heightmap export.
+8. **`Atlantis Heightmap to 3D PBR Terrain Mesh` (`AtlantisHeightmapToTerrain`)** — Displaced UV-mapped, normal/tangent-computed watertight PBR `MESH` with optional solid skirt/base.
+9. **`Atlantis Terrain Prop Scatter & Scene Composer` (`AtlantisSceneScatter`)** — Poisson-spaced prop scattering snapped onto exact terrain surface height & slope with optional biome density masks, merging terrain + instances into one unified scene `MESH`.
+10. **`Atlantis Layered 3D Scene Depth Splitter` (`AtlantisLayeredSceneSplit`)** — Splits image + depth into foreground cutout, midground, sky dome, and dilated background-inpaint mask to eliminate rubber-sheet stretching in parallax 3D scenes.
+11. **`Atlantis Multi-View Video Keyframe Sampler` (`AtlantisVideoKeyframeSample`)** — Selects the sharpest evenly spaced frames (Laplacian blur scoring) from a pan/orbit video for multi-view 3D reconstruction.
+12. **`Atlantis Multi-View DA3 to Merged 3D Mesh` (`AtlantisMultiViewDA3Merge`)** — Merges all world-aligned camera views from ComfyUI's built-in `Depth Anything 3 (multiview)` into one unified 3D environment `MESH` (`.glb`).
+13. **`Atlantis Game-Ready LOD Chain & Collision Exporter` (`AtlantisLODAndCollision`)** — Generates `LOD0` / `LOD1` / `LOD2` decimated meshes + watertight convex hull collision mesh and exports engine-named bundles for **Unreal (`UCX_`)**, **Godot (`-convcolonly`)**, or **Unity**.
 
 ## Included Workflows (`example_workflows/`)
 
-All workflows run **100% locally** on Apple Silicon (MLX + MPS) with zero external APIs:
-
 | Workflow | Pipeline |
 | --- | --- |
-| `MLX_PBR_Comfy_Tatami_Image_to_Material.json` | Surface photo → 5 PBR maps via `MLXComfyTatamiPBR` |
-| `MLX_PBR_Comfy_Tatami_Text_to_Material.json` | Prompt → `MLXImageGenerate` → 5 PBR maps via `MLXComfyTatamiPBR` |
+| `3D_Apple_FLiTo_MLX_Image_to_3D_Splat_and_GLB.json` | Single image → Apple FLiTo (pure MLX) → 3D Splat `.ply` + `SplatToMesh` → LODs/Collision `.glb` |
+| `3D_Apple_SHARP_Photo_to_3D_Scene_Splat.json` | Single scene photo → Apple SHARP (MPS) → metric 3D Gaussian Splat `.ply` |
+| `3D_World_Terrain_Erosion_Biomes_and_UE_Export.json` | Prompt → Tatami PBR → Hydraulic Erosion + Biome Splatmap + 16-bit/.r16 → PBR Terrain + Unreal LODs |
 | `3D_World_Seamless_PBR_and_Terrain_GLB.json` | Prompt → Seamless MLX Tatami PBR → ORM Pack + 2×2 Preview → Displaced PBR Terrain `.glb` |
 | `3D_World_360_HDRI_Skybox.json` | Prompt → 2:1 360° Panorama → Seam/Pole Fix → Radiance `.hdr` Skybox |
-| `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` | Single image → ComfyUI native `Pixal3D` + `TRELLIS.2` (BF16) → Remesh/UV/Bake → PBR `.glb` |
-| `3D_UltraTex_Mesh_Retexture.json` | Untextured `.glb` + style image → ComfyUI native `UltraTex` (BF16) → 2K/4K PBR texture bake |
+| `3D_World_Layered_Parallax_Scene_Split.json` | Photo → Depth Anything 3 → FG/Mid/Sky Split + Dilated Inpaint Mask → MLX Background Inpaint |
+| `3D_World_Video_to_3D_Environment_DA3.json` | Pan/Orbit Video → Sharp Keyframes → DA3 Multiview (`fp32`) → Merged 3D Environment `.glb` |
+| `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` | Single image → ComfyUI native `Pixal3D` + `TRELLIS.2` (BF16) → PBR `.glb` |
+| `3D_UltraTex_Mesh_Retexture.json` | Untextured `.glb` + style ref → ComfyUI native `UltraTex` (BF16) → PBR texture bake |
 | `3D_MoGe_360_Panorama_to_World_Mesh.json` | 360° panorama → ComfyUI native `MoGe 2` → 3D environment shell `.glb` |
 | `3D_TripoSplat_Image_to_Gaussian_Splat.json` | Single image → ComfyUI native `TripoSplat` → 3D Gaussian Splat `.ply` |
-| `3D_SAM3DBody_Video_to_3D_Mocap.json` | Video/image → ComfyUI native `SAM 3D Body` → 3D pose, face expression, `.bvh` & skeletal `.glb` |
+| `3D_SAM3DBody_Video_to_3D_Mocap.json` | Video/image → ComfyUI native `SAM 3D Body` → 3D pose, `.bvh` & skeletal `.glb` |
+| `MLX_PBR_Comfy_Tatami_Image_to_Material.json` | Surface photo → 5 PBR maps via `MLXComfyTatamiPBR` |
+| `MLX_PBR_Comfy_Tatami_Text_to_Material.json` | Prompt → `MLXImageGenerate` → 5 PBR maps via `MLXComfyTatamiPBR` |
 
 ## Installation
 
@@ -46,19 +50,20 @@ All workflows run **100% locally** on Apple Silicon (MLX + MPS) with zero extern
 cd ComfyUI/custom_nodes
 git clone https://github.com/ProjectAtlantis-dev/comfyui-atlantis-worldbuilding.git
 pip install --no-deps mflux
+pip install scipy plyfile
+# Optional (for Apple FLiTo & SHARP nodes — Apple AMLR research license):
+pip install --no-deps "https://github.com/apple-aiml-research/ml-sharp/archive/refs/heads/main.tar.gz"
+pip install --no-deps "https://github.com/apple-aiml-research/ml-flito/archive/refs/heads/main.tar.gz"
 ```
-
-> **Note:** For Text-to-Material, Terrain, and 360° Skybox workflows that start with `MLXImageGenerate`, also install [`ProjectAtlantis-dev/comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision). All native 3D mesh/splat/mocap workflows require ComfyUI v0.47+.
 
 ## Credits & Upstream Licenses
 
-This repository is MIT-licensed original wrapper/utility code and builds upon or pairs with the following upstream open-source projects and open-weight models:
+This repository contains MIT-licensed original wrapper/utility code and integrates with or adapts workflows for the following upstream projects:
 
 - **[`Comfy-Org/Comfy-Tatami`](https://huggingface.co/Comfy-Org/Comfy-Tatami)** (Apache-2.0) — Tatami PBR LoRA weights, Marigold v2 VAEs, and conditioning embeddings.
-- **[`filipstrand/mflux`](https://github.com/filipstrand/mflux)** (MIT) — Apple Silicon MLX `QwenTransformer` implementation and quantization primitives used by `MLXComfyTatamiPBR`.
-- **[`Comfy-Org/ComfyUI`](https://github.com/comfyanonymous/ComfyUI)** (GPL-3.0, core host application) — Built-in native 3D nodes and reference workflow templates adapted for Apple Silicon BF16/FP16 execution in `example_workflows/`:
-  - **TRELLIS.2** ([`microsoft/TRELLIS.2-4B`](https://huggingface.co/microsoft/TRELLIS.2-4B), MIT / [`Comfy-Org/TRELLIS.2`](https://huggingface.co/Comfy-Org/TRELLIS.2)) & **Pixal3D** ([`Comfy-Org/Pixal3D`](https://huggingface.co/Comfy-Org/Pixal3D))
-  - **UltraTex** ([`Comfy-Org/UltraTex`](https://huggingface.co/Comfy-Org/UltraTex))
-  - **MoGe** ([`microsoft/MoGe`](https://github.com/microsoft/MoGe), MIT / [`Comfy-Org/MoGe`](https://huggingface.co/Comfy-Org/MoGe))
-  - **TripoSplat** ([`VAST-AI/TripoSplat`](https://huggingface.co/VAST-AI/TripoSplat))
-  - **SAM 3D Body** ([`facebook/sam-3d-body`](https://huggingface.co/facebook/sam-3d-body) / [`Comfy-Org/sam-3d-body`](https://huggingface.co/Comfy-Org/sam-3d-body))
+- **[`filipstrand/mflux`](https://github.com/filipstrand/mflux)** (MIT) — Apple Silicon MLX `QwenTransformer` implementation and quantization primitives.
+- **[`apple-aiml-research/ml-flito`](https://github.com/apple-aiml-research/ml-flito)** (Apple AMLR Model License — non-commercial research/testing only) — FLiTo MLX model architecture and checkpoints (`apple/FLiTo`).
+- **[`apple-aiml-research/ml-sharp`](https://github.com/apple-aiml-research/ml-sharp)** (Apple AMLR Model License — non-commercial research/testing only) — SHARP monocular 3D Gaussian Splat predictor (`apple/Sharp`).
+- **[`microsoft/TRELLIS`](https://huggingface.co/microsoft/TRELLIS-image-large)** & **[`microsoft/TRELLIS.2-4B`](https://huggingface.co/microsoft/TRELLIS.2-4B)** (MIT) — Sparse structure decoder & 3D PBR generation weights.
+- **[`facebookresearch/dinov2`](https://github.com/facebookresearch/dinov2)** via `timm` (Apache-2.0) — DINOv2 ViT-L/14 backbone weights.
+- **[`Comfy-Org/ComfyUI`](https://github.com/comfyanonymous/ComfyUI)** (GPL-3.0, host application) — Built-in native 3D nodes & reference workflows (`Pixal3D`, `UltraTex`, `MoGe`, `TripoSplat`, `Depth Anything 3`, `SAM 3D Body`).
