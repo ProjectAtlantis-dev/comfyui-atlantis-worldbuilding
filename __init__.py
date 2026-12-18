@@ -1,0 +1,573 @@
+"""ComfyUI Atlantis Worldbuilding Studio — local 3D worldbuilding & Apple Silicon MLX PBR nodes."""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any
+
+import folder_paths
+import numpy as np
+import torch
+import torch.nn.functional as F
+from comfy_api.latest import ComfyExtension, IO, Types
+from typing_extensions import override
+
+from .tatami_mlx import make_seamless_separable, run_tatami_pbr_mlx
+
+_MODEL_CACHE: dict[tuple[str, str, int | None], Any] = {}
+
+_QUANT_OPTIONS: dict[str, int | None] = {
+    "8-bit (recommended)": 8,
+    "6-bit": 6,
+    "4-bit (low RAM)": 4,
+    "none (bf16)": None,
+}
+
+_NORMAL_CONVENTIONS = [
+    "OpenGL (+Y Up — Blender/Godot/Three.js)",
+    "DirectX (-Y Down — Unreal/Unity)",
+]
+
+
+def _srgb_to_linear(img: torch.Tensor) -> torch.Tensor:
+    return torch.where(
+        img <= 0.04045,
+        img / 12.92,
+        ((img.clamp(min=0.04045) + 0.055) / 1.055) ** 2.4,
+    )
+
+
+def _linear_to_srgb(img: torch.Tensor) -> torch.Tensor:
+    img = img.clamp(min=0.0)
+    return torch.where(
+        img <= 0.0031308,
+        img * 12.92,
+        1.055 * (img.clamp(min=0.0031308) ** (1.0 / 2.4)) - 0.055,
+    ).clamp(0.0, 1.0)
+
+
+def _write_radiance_hdr(filepath: str, rgb_linear: np.ndarray) -> None:
+    """Write a 32-bit float-exponent Radiance RGBE (.hdr) file using pure NumPy."""
+    h, w, _ = rgb_linear.shape
+    rgb = np.maximum(rgb_linear.astype(np.float32), 0.0)
+    max_val = np.max(rgb, axis=2)
+    rgbe = np.zeros((h, w, 4), dtype=np.uint8)
+    mask = max_val >= 1e-32
+    if np.any(mask):
+        mantissa, exponent = np.frexp(max_val[mask])
+        scale = (mantissa * 256.0) / max_val[mask]
+        rgbe[mask, 0] = np.clip(rgb[mask, 0] * scale, 0, 255).astype(np.uint8)
+        rgbe[mask, 1] = np.clip(rgb[mask, 1] * scale, 0, 255).astype(np.uint8)
+        rgbe[mask, 2] = np.clip(rgb[mask, 2] * scale, 0, 255).astype(np.uint8)
+        rgbe[mask, 3] = np.clip(exponent + 128, 0, 255).astype(np.uint8)
+
+    header = (
+        "#?RADIANCE\n"
+        "SOFTWARE=ComfyUI Atlantis Worldbuilding Studio\n"
+        "FORMAT=32-bit_rle_rgbe\n\n"
+        f"-Y {h} +X {w}\n"
+    ).encode("ascii")
+    with open(filepath, "wb") as f:
+        f.write(header)
+        f.write(rgbe.tobytes())
+
+
+def _resize_match(img: torch.Tensor, target_h: int, target_w: int) -> torch.Tensor:
+    if int(img.shape[1]) == target_h and int(img.shape[2]) == target_w:
+        return img
+    return F.interpolate(
+        img.permute(0, 3, 1, 2),
+        size=(target_h, target_w),
+        mode="bilinear",
+        align_corners=False,
+    ).permute(0, 2, 3, 1)
+
+
+def _to_luma(img: torch.Tensor) -> torch.Tensor:
+    return img[:, :, :, :3].mean(dim=-1, keepdim=True)
+
+
+class MLXComfyTatamiPBR(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXComfyTatamiPBR",
+            display_name="MLX Comfy Tatami PBR (5 Maps)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Native Apple Silicon MLX port of Comfy-Org/Comfy-Tatami: generates BaseColor, Normal, Height, "
+                "Roughness, and Ambient Occlusion PBR maps in 8-bit/4-bit MLX with zero-reload LoRA switching "
+                "and optional circular-padding seamless tiling."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Surface photo or flat top-down texture image."),
+                IO.Combo.Input(
+                    "quantize",
+                    options=list(_QUANT_OPTIONS.keys()),
+                    default="8-bit (recommended)",
+                    tooltip="8-bit MLX (~24 GB RAM, near-lossless) or 4-bit MLX (~13 GB RAM for 32 GB Macs).",
+                ),
+                IO.Boolean.Input("generate_basecolor", default=True),
+                IO.Boolean.Input("generate_normal", default=True),
+                IO.Boolean.Input("generate_height", default=True),
+                IO.Boolean.Input("generate_roughness", default=True),
+                IO.Boolean.Input("generate_ao", default=True),
+                IO.Boolean.Input(
+                    "unload_after",
+                    default=True,
+                    tooltip="Unload MLX transformer and clear Metal cache after generating PBR maps.",
+                ),
+                IO.Boolean.Input(
+                    "seamless_tiling",
+                    default=False,
+                    optional=True,
+                    tooltip="Circular-pad input before VAE/diffusion and cosine-blend wrap borders so all 5 PBR maps tile seamlessly.",
+                ),
+                IO.Float.Input(
+                    "tile_blend_fraction",
+                    default=0.15,
+                    min=0.05,
+                    max=0.40,
+                    step=0.01,
+                    optional=True,
+                    tooltip="Border cross-fade fraction used when seamless_tiling is enabled.",
+                ),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="basecolor"),
+                IO.Image.Output(display_name="normal"),
+                IO.Image.Output(display_name="height"),
+                IO.Image.Output(display_name="roughness"),
+                IO.Image.Output(display_name="ao"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        quantize: str,
+        generate_basecolor: bool,
+        generate_normal: bool,
+        generate_height: bool,
+        generate_roughness: bool,
+        generate_ao: bool,
+        unload_after: bool,
+        seamless_tiling: bool = False,
+        tile_blend_fraction: float = 0.15,
+    ) -> IO.NodeOutput:
+        enabled = [
+            name
+            for name, flag in (
+                ("basecolor", generate_basecolor),
+                ("normal", generate_normal),
+                ("height", generate_height),
+                ("roughness", generate_roughness),
+                ("ao", generate_ao),
+            )
+            if flag
+        ]
+        if not enabled:
+            raise ValueError("Enable at least one PBR map on MLXComfyTatamiPBR.")
+
+        q_bits = _QUANT_OPTIONS[quantize]
+        maps = run_tatami_pbr_mlx(
+            image=image,
+            q_bits=q_bits,
+            enabled_maps=enabled,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+            seamless_tiling=seamless_tiling,
+            tile_blend_fraction=tile_blend_fraction,
+        )
+        return IO.NodeOutput(
+            maps["basecolor"],
+            maps["normal"],
+            maps["height"],
+            maps["roughness"],
+            maps["ao"],
+        )
+
+
+class AtlantisSeamlessPBR(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisSeamlessPBR",
+            display_name="Atlantis Seamless PBR & ORM Packer",
+            category="worldbuilding/atlantis",
+            description=(
+                "Synchronized seamless border wrapping across all PBR maps, OpenGL/DirectX normal convention toggle, "
+                "glTF/Unreal/Unity ORM channel packing (R=AO, G=Roughness, B=Metallic), and NxN tile preview."
+            ),
+            inputs=[
+                IO.Image.Input("basecolor"),
+                IO.Boolean.Input("make_seamless", default=True),
+                IO.Float.Input("blend_width", default=0.18, min=0.05, max=0.45, step=0.01),
+                IO.Combo.Input("normal_convention", options=_NORMAL_CONVENTIONS, default=_NORMAL_CONVENTIONS[0]),
+                IO.Float.Input("default_metallic", default=0.0, min=0.0, max=1.0, step=0.01),
+                IO.Int.Input("tile_preview_repeat", default=2, min=1, max=4, step=1),
+                IO.Image.Input("normal", optional=True),
+                IO.Image.Input("height", optional=True),
+                IO.Image.Input("roughness", optional=True),
+                IO.Image.Input("ao", optional=True),
+                IO.Image.Input("metallic", optional=True),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="basecolor"),
+                IO.Image.Output(display_name="normal"),
+                IO.Image.Output(display_name="height"),
+                IO.Image.Output(display_name="roughness"),
+                IO.Image.Output(display_name="ao"),
+                IO.Image.Output(display_name="orm_map"),
+                IO.Image.Output(display_name="tile_preview"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        basecolor: torch.Tensor,
+        make_seamless: bool,
+        blend_width: float,
+        normal_convention: str,
+        default_metallic: float,
+        tile_preview_repeat: int,
+        normal: torch.Tensor | None = None,
+        height: torch.Tensor | None = None,
+        roughness: torch.Tensor | None = None,
+        ao: torch.Tensor | None = None,
+        metallic: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        bc = basecolor[:, :, :, :3].to(torch.float32)
+        b, h, w, _ = bc.shape
+        device = bc.device
+
+        nrm = _resize_match(normal[:, :, :, :3].to(torch.float32), h, w) if normal is not None else torch.tensor([0.5, 0.5, 1.0], device=device).view(1, 1, 1, 3).expand(b, h, w, 3).clone()
+        hgt = _resize_match(height[:, :, :, :3].to(torch.float32), h, w) if height is not None else torch.full((b, h, w, 3), 0.5, dtype=torch.float32, device=device)
+        rgh = _resize_match(roughness[:, :, :, :3].to(torch.float32), h, w) if roughness is not None else torch.full((b, h, w, 3), 0.5, dtype=torch.float32, device=device)
+        ao_map = _resize_match(ao[:, :, :, :3].to(torch.float32), h, w) if ao is not None else torch.ones((b, h, w, 3), dtype=torch.float32, device=device)
+        met = _resize_match(metallic[:, :, :, :3].to(torch.float32), h, w) if metallic is not None else torch.full((b, h, w, 3), float(default_metallic), dtype=torch.float32, device=device)
+
+        if make_seamless:
+            bc = make_seamless_separable(bc, blend_width, is_normal=False)
+            nrm = make_seamless_separable(nrm, blend_width, is_normal=True)
+            hgt = make_seamless_separable(hgt, blend_width, is_normal=False)
+            rgh = make_seamless_separable(rgh, blend_width, is_normal=False)
+            ao_map = make_seamless_separable(ao_map, blend_width, is_normal=False)
+            if metallic is not None:
+                met = make_seamless_separable(met, blend_width, is_normal=False)
+
+        if normal_convention == _NORMAL_CONVENTIONS[1]:
+            nrm = nrm.clone()
+            nrm[:, :, :, 1] = 1.0 - nrm[:, :, :, 1]
+
+        orm = torch.cat([_to_luma(ao_map), _to_luma(rgh), _to_luma(met)], dim=-1).clamp(0.0, 1.0)
+        rep = int(tile_preview_repeat)
+        tile_preview = bc.repeat(1, rep, rep, 1) if rep > 1 else bc
+
+        return IO.NodeOutput(bc, nrm, hgt, rgh, ao_map, orm, tile_preview)
+
+
+class Atlantis360HDRISkybox(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="Atlantis360HDRISkybox",
+            display_name="Atlantis 360° HDRI Skybox Builder & Exporter",
+            category="worldbuilding/atlantis",
+            description=(
+                "Repairs horizontal 360° wrap seams and zenith/nadir pole pinching on equirectangular panoramas, "
+                "reconstructs linear HDR highlight dynamic range for IBL shadows, and exports a Radiance .hdr file."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="2:1 equirectangular 360° panorama image."),
+                IO.Boolean.Input("fix_360_seam", default=True),
+                IO.Float.Input("seam_blend_fraction", default=0.08, min=0.02, max=0.25, step=0.01),
+                IO.Boolean.Input("fix_poles", default=True),
+                IO.Float.Input("pole_blend_fraction", default=0.025, min=0.005, max=0.10, step=0.005),
+                IO.Float.Input(
+                    "hdr_exposure_stops",
+                    default=3.5,
+                    min=0.0,
+                    max=8.0,
+                    step=0.25,
+                    tooltip="Dynamic range expansion in EV stops applied to highlights above threshold for directional sun/lamp shadows.",
+                ),
+                IO.Float.Input("hdr_highlight_threshold", default=0.82, min=0.50, max=0.98, step=0.01),
+                IO.Boolean.Input("save_hdr", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/skybox_360"),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="equirect_preview"),
+                IO.String.Output(display_name="hdr_path"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        fix_360_seam: bool,
+        seam_blend_fraction: float,
+        fix_poles: bool,
+        pole_blend_fraction: float,
+        hdr_exposure_stops: float,
+        hdr_highlight_threshold: float,
+        save_hdr: bool,
+        filename_prefix: str,
+    ) -> IO.NodeOutput:
+        x = image[:, :, :, :3].to(torch.float32).clamp(0.0, 1.0)
+        b, h, w, _ = x.shape
+
+        if fix_360_seam and w >= 16:
+            bw = max(2, min(w // 2 - 1, int(round(w * seam_blend_fraction))))
+            wx = torch.ones(w, dtype=torch.float32, device=x.device)
+            ramp = 0.5 * (1.0 - torch.cos(torch.linspace(0.0, math.pi, bw, dtype=torch.float32, device=x.device)))
+            wx[:bw] = ramp
+            wx[-bw:] = ramp.flip(0)
+            wx = wx.view(1, 1, w, 1)
+            x = x * wx + torch.roll(x, shifts=w // 2, dims=2) * (1.0 - wx)
+
+        if fix_poles and h >= 16:
+            pole_rows = max(2, min(h // 6, int(round(h * pole_blend_fraction))))
+            t = torch.linspace(0.0, 1.0, pole_rows, dtype=torch.float32, device=x.device)
+            alpha = (0.5 * (1.0 + torch.cos(math.pi * t))).view(1, pole_rows, 1, 1)
+
+            x = x.clone()
+            top_ring = x[:, :pole_rows, :, :].mean(dim=2, keepdim=True)
+            x[:, :pole_rows, :, :] = x[:, :pole_rows, :, :] * (1.0 - alpha) + top_ring * alpha
+
+            bot_alpha = alpha.flip(1)
+            bot_ring = x[:, -pole_rows:, :, :].mean(dim=2, keepdim=True)
+            x[:, -pole_rows:, :, :] = x[:, -pole_rows:, :, :] * (1.0 - bot_alpha) + bot_ring * bot_alpha
+
+        x = x.clamp(0.0, 1.0)
+        linear = _srgb_to_linear(x)
+        if hdr_exposure_stops > 0.0:
+            luma = 0.2126 * x[:, :, :, 0:1] + 0.7152 * x[:, :, :, 1:2] + 0.0722 * x[:, :, :, 2:3]
+            denom = max(1e-4, 1.0 - float(hdr_highlight_threshold))
+            t_hi = ((luma - float(hdr_highlight_threshold)) / denom).clamp(0.0, 1.0)
+            gain = torch.pow(2.0, float(hdr_exposure_stops) * (t_hi * t_hi))
+            linear_hdr = linear * gain
+        else:
+            linear_hdr = linear
+
+        saved_path = ""
+        if save_hdr:
+            output_dir = folder_paths.get_output_directory()
+            full_output_folder, filename, counter, _, _ = folder_paths.get_save_image_path(
+                filename_prefix, output_dir, w, h
+            )
+            os.makedirs(full_output_folder, exist_ok=True)
+            for idx in range(b):
+                fname = f"{filename}_{counter + idx:05d}_.hdr"
+                out_path = os.path.join(full_output_folder, fname)
+                _write_radiance_hdr(out_path, linear_hdr[idx].detach().cpu().numpy())
+                if idx == 0:
+                    saved_path = out_path
+
+        # Tone-mapped preview (Reinhard on expanded highlights blended smoothly back to sRGB)
+        preview = _linear_to_srgb(linear_hdr / (1.0 + 0.15 * linear_hdr))
+        return IO.NodeOutput(preview, saved_path)
+
+
+class AtlantisHeightmapToTerrain(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisHeightmapToTerrain",
+            display_name="Atlantis Heightmap to 3D PBR Terrain Mesh",
+            category="worldbuilding/atlantis",
+            description=(
+                "Builds a UV-mapped, normal/tangent-computed watertight 3D terrain mesh directly from a heightmap "
+                "and optional PBR textures (BaseColor, Normal, ORM) as a native ComfyUI MESH for Preview3D & SaveGLB."
+            ),
+            inputs=[
+                IO.Image.Input("height", tooltip="Grayscale heightmap or depth map (bright = higher elevation)."),
+                IO.Int.Input("grid_resolution", default=192, min=16, max=512, step=16),
+                IO.Float.Input("world_size", default=2.0, min=0.25, max=100.0, step=0.25),
+                IO.Float.Input("height_scale", default=0.35, min=-10.0, max=10.0, step=0.05),
+                IO.Int.Input("smooth_iterations", default=1, min=0, max=8, step=1),
+                IO.Boolean.Input("add_skirt", default=True, tooltip="Add solid side walls and bottom cap for a closed diorama slab."),
+                IO.Float.Input("uv_tile_repeat", default=1.0, min=0.25, max=8.0, step=0.25),
+                IO.Image.Input("basecolor", optional=True),
+                IO.Image.Input("normal", optional=True),
+                IO.Image.Input("orm_map", optional=True, tooltip="Packed ORM texture (R=AO, G=Roughness, B=Metallic) from AtlantisSeamlessPBR."),
+            ],
+            outputs=[
+                IO.Mesh.Output(display_name="mesh"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        height: torch.Tensor,
+        grid_resolution: int,
+        world_size: float,
+        height_scale: float,
+        smooth_iterations: int,
+        add_skirt: bool,
+        uv_tile_repeat: float,
+        basecolor: torch.Tensor | None = None,
+        normal: torch.Tensor | None = None,
+        orm_map: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        n = int(grid_resolution)
+        h_gray = height[0:1, :, :, :3].to(torch.float32).mean(dim=-1, keepdim=True).permute(0, 3, 1, 2)
+        h_grid = F.interpolate(h_gray, size=(n, n), mode="bilinear", align_corners=True)
+        for _ in range(int(smooth_iterations)):
+            h_grid = F.avg_pool2d(F.pad(h_grid, (1, 1, 1, 1), mode="replicate"), kernel_size=3, stride=1)
+        h_arr = h_grid[0, 0].detach().cpu().numpy().astype(np.float32)
+
+        half = float(world_size) * 0.5
+        xs = np.linspace(-half, half, n, dtype=np.float32)
+        zs = np.linspace(-half, half, n, dtype=np.float32)
+        gx, gz = np.meshgrid(xs, zs)
+        gy = (h_arr - 0.5) * float(height_scale)
+
+        verts_top = np.stack([gx, gy, gz], axis=-1).reshape(-1, 3)
+
+        us = np.linspace(0.0, float(uv_tile_repeat), n, dtype=np.float32)
+        vs = np.linspace(0.0, float(uv_tile_repeat), n, dtype=np.float32)
+        gu, gv = np.meshgrid(us, vs)
+        uvs_top = np.stack([gu, gv], axis=-1).reshape(-1, 2)
+
+        # Analytic vertex normals via central finite differences
+        step = float(world_size) / max(1, n - 1)
+        dh_dz, dh_dx = np.gradient(gy, step, step)
+        nx = -dh_dx
+        ny = np.ones_like(gy)
+        nz = -dh_dz
+        n_len = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8
+        normals_top = np.stack([nx / n_len, ny / n_len, nz / n_len], axis=-1).reshape(-1, 3).astype(np.float32)
+
+        # Analytic vertex tangents aligned with +U (+X), orthonormalized to normal
+        t_raw = np.stack([np.ones_like(dh_dx), dh_dx, np.zeros_like(dh_dx)], axis=-1).reshape(-1, 3).astype(np.float32)
+        dot_nt = np.sum(normals_top * t_raw, axis=-1, keepdims=True)
+        t_orth = t_raw - normals_top * dot_nt
+        t_orth /= np.linalg.norm(t_orth, axis=-1, keepdims=True) + 1e-8
+        tangents_top = np.concatenate([t_orth, np.ones((verts_top.shape[0], 1), dtype=np.float32)], axis=-1)
+
+        # Top surface triangles with +Y counter-clockwise winding
+        rr, cc = np.meshgrid(np.arange(n - 1, dtype=np.int64), np.arange(n - 1, dtype=np.int64), indexing="ij")
+        i00 = (rr * n + cc).reshape(-1)
+        i01 = i00 + 1
+        i10 = i00 + n
+        i11 = i10 + 1
+        faces_top = np.concatenate(
+            [
+                np.stack([i00, i10, i01], axis=-1),
+                np.stack([i10, i11, i01], axis=-1),
+            ],
+            axis=0,
+        )
+
+        vert_parts = [verts_top]
+        uv_parts = [uvs_top]
+        norm_parts = [normals_top]
+        tang_parts = [tangents_top]
+        face_parts = [faces_top]
+
+        if add_skirt:
+            y_base = float(np.min(gy)) - max(0.04 * float(world_size), 0.12 * abs(float(height_scale)))
+            cur_offset = verts_top.shape[0]
+
+            # Build 4 crisp perimeter walls (edge vertices duplicated so side normals stay sharp)
+            borders = [
+                # (top_indices_in_order, outward_normal, tangent_dir)
+                (np.arange(0, n, dtype=np.int64), np.array([0.0, 0.0, -1.0], dtype=np.float32), np.array([1.0, 0.0, 0.0], dtype=np.float32)),
+                (np.arange(n - 1, n * n, n, dtype=np.int64), np.array([1.0, 0.0, 0.0], dtype=np.float32), np.array([0.0, 0.0, 1.0], dtype=np.float32)),
+                (np.arange(n * n - 1, n * (n - 1) - 1, -1, dtype=np.int64), np.array([0.0, 0.0, 1.0], dtype=np.float32), np.array([-1.0, 0.0, 0.0], dtype=np.float32)),
+                (np.arange(n * (n - 1), -1, -n, dtype=np.int64), np.array([-1.0, 0.0, 0.0], dtype=np.float32), np.array([0.0, 0.0, -1.0], dtype=np.float32)),
+            ]
+            for edge_idx, side_n, side_t in borders:
+                top_v = verts_top[edge_idx]
+                bot_v = top_v.copy()
+                bot_v[:, 1] = y_base
+                wall_v = np.concatenate([top_v, bot_v], axis=0)
+
+                edge_u = uvs_top[edge_idx]
+                wall_uv = np.concatenate([edge_u, edge_u], axis=0)
+                wall_n = np.broadcast_to(side_n, wall_v.shape).copy()
+                wall_t = np.broadcast_to(np.append(side_t, 1.0).astype(np.float32), (wall_v.shape[0], 4)).copy()
+
+                k = np.arange(n - 1, dtype=np.int64)
+                t0 = cur_offset + k
+                t1 = cur_offset + k + 1
+                b0 = cur_offset + n + k
+                b1 = cur_offset + n + k + 1
+                wall_f = np.concatenate(
+                    [
+                        np.stack([t0, t1, b0], axis=-1),
+                        np.stack([t1, b1, b0], axis=-1),
+                    ],
+                    axis=0,
+                )
+                vert_parts.append(wall_v)
+                uv_parts.append(wall_uv)
+                norm_parts.append(wall_n)
+                tang_parts.append(wall_t)
+                face_parts.append(wall_f)
+                cur_offset += wall_v.shape[0]
+
+            # Bottom cap (2 triangles facing -Y)
+            cap_v = np.array(
+                [
+                    [-half, y_base, -half],
+                    [half, y_base, -half],
+                    [half, y_base, half],
+                    [-half, y_base, half],
+                ],
+                dtype=np.float32,
+            )
+            cap_uv = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], dtype=np.float32)
+            cap_n = np.broadcast_to(np.array([0.0, -1.0, 0.0], dtype=np.float32), (4, 3)).copy()
+            cap_t = np.broadcast_to(np.array([1.0, 0.0, 0.0, 1.0], dtype=np.float32), (4, 4)).copy()
+            c0 = cur_offset
+            cap_f = np.array([[c0, c0 + 1, c0 + 2], [c0, c0 + 2, c0 + 3]], dtype=np.int64)
+            vert_parts.append(cap_v)
+            uv_parts.append(cap_uv)
+            norm_parts.append(cap_n)
+            tang_parts.append(cap_t)
+            face_parts.append(cap_f)
+
+        all_v = torch.from_numpy(np.concatenate(vert_parts, axis=0)).unsqueeze(0)
+        all_f = torch.from_numpy(np.concatenate(face_parts, axis=0)).unsqueeze(0)
+        all_uv = torch.from_numpy(np.concatenate(uv_parts, axis=0)).unsqueeze(0)
+        all_n = torch.from_numpy(np.concatenate(norm_parts, axis=0)).unsqueeze(0)
+        all_t = torch.from_numpy(np.concatenate(tang_parts, axis=0)).unsqueeze(0)
+
+        tex = basecolor[0:1, :, :, :3].to(torch.float32).clamp(0.0, 1.0) if basecolor is not None else None
+        nrm_map = normal[0:1, :, :, :3].to(torch.float32).clamp(0.0, 1.0) if normal is not None else None
+        mr_map = orm_map[0:1, :, :, :3].to(torch.float32).clamp(0.0, 1.0) if orm_map is not None else None
+
+        mesh = Types.MESH(
+            all_v,
+            all_f,
+            uvs=all_uv,
+            normals=all_n,
+            tangents=all_t,
+            texture=tex,
+            normal_map=nrm_map,
+            metallic_roughness=mr_map,
+            occlusion_in_mr=(mr_map is not None),
+        )
+        return IO.NodeOutput(mesh)
+
+
+class AtlantisWorldbuildingExtension(ComfyExtension):
+    @override
+    async def get_node_list(self) -> list[type[IO.ComfyNode]]:
+        return [
+            MLXComfyTatamiPBR,
+            AtlantisSeamlessPBR,
+            Atlantis360HDRISkybox,
+            AtlantisHeightmapToTerrain,
+        ]
+
+
+async def comfy_entrypoint() -> AtlantisWorldbuildingExtension:
+    return AtlantisWorldbuildingExtension()

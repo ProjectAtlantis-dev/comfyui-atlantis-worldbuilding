@@ -1,0 +1,16 @@
+[project]
+name = "comfyui-atlantis-worldbuilding"
+description = "Local 3D worldbuilding and PBR material studio for ComfyUI on Apple Silicon (MLX + MPS): native MLX Comfy Tatami 5-map PBR estimation with seamless tiling, synchronized PBR seam-blending and ORM channel packing, 360-degree equirectangular HDRI (.hdr) skybox generation, heightmap-to-3D PBR terrain mesh export, and turnkey workflows for TRELLIS.2, UltraTex, MoGe, TripoSplat, and SAM 3D Body."
+version = "0.1.0"
+license = { file = "LICENSE" }
+dependencies = ["mflux>=0.24.0", "numpy", "Pillow"]
+
+[project.urls]
+Repository = "https://github.com/ProjectAtlantis-dev/comfyui-atlantis-worldbuilding"
+"Bug Tracker" = "https://github.com/ProjectAtlantis-dev/comfyui-atlantis-worldbuilding/issues"
+
+[tool.comfy]
+PublisherId = "projectatlantis"
+DisplayName = "ComfyUI Atlantis Worldbuilding Studio"
+Icon = ""
+includes = []
