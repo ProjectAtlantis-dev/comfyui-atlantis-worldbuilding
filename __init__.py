@@ -14,6 +14,11 @@ from comfy_api.latest import ComfyExtension, IO, Types
 from typing_extensions import override
 
 from .apple_3d import _FLITO_VARIANTS, run_apple_flito_mlx, run_apple_sharp_mps
+from .character_rig_motion import (
+    autorig_and_skin_mesh,
+    clean_and_loop_bvh,
+    run_momask_text_to_motion,
+)
 from .scene_tools import (
     _vertex_cluster_decimate,
     build_convex_collision_mesh,
@@ -1066,6 +1071,180 @@ class AtlantisMultiViewDA3Merge(IO.ComfyNode):
         return IO.NodeOutput(mesh)
 
 
+class AtlantisTextToMotion(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisTextToMotion",
+            display_name="Atlantis Text to 3D Character Animation (MoMask MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Generates reusable 22-joint 3D character animations directly from text prompts (walk, run, dodge, "
+                "sword slash, dance) using MIT MoMask on Apple Silicon MPS — outputs standard .bvh + animated preview .glb."
+            ),
+            inputs=[
+                IO.String.Input(
+                    "prompt",
+                    default="a person walks forward steadily and waves their right hand",
+                    multiline=True,
+                ),
+                IO.Float.Input("duration_sec", default=4.0, min=2.0, max=9.8, step=0.2),
+                IO.Float.Input("cond_scale", default=4.0, min=1.0, max=8.0, step=0.5),
+                IO.Int.Input("timesteps", default=10, min=4, max=24, step=1),
+                IO.Int.Input("seed", default=42, min=0, max=2**31 - 1, control_after_generate=True),
+                IO.Boolean.Input("save_bvh", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/motion"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.String.Output(display_name="bvh_text"),
+                IO.String.Output(display_name="bvh_path"),
+                IO.File3DGLB.Output(display_name="animated_skeleton_glb"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        prompt: str,
+        duration_sec: float,
+        cond_scale: float,
+        timesteps: int,
+        seed: int,
+        save_bvh: bool,
+        filename_prefix: str,
+        unload_after: bool,
+    ) -> IO.NodeOutput:
+        bvh_text, saved_path, skel_glb = run_momask_text_to_motion(
+            prompt=prompt,
+            duration_sec=duration_sec,
+            cond_scale=cond_scale,
+            timesteps=timesteps,
+            seed=seed,
+            save_bvh=save_bvh,
+            filename_prefix=filename_prefix,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(bvh_text, saved_path, skel_glb)
+
+
+class AtlantisBVHLoopAndClean(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisBVHLoopAndClean",
+            display_name="Atlantis BVH Seamless Loop & Motion Cleaner",
+            category="worldbuilding/atlantis",
+            description=(
+                "Trims, Savitzky-Golay smooths, optionally locks X/Z root drift for in-place game locomotion, "
+                "and seamlessly blends frame N back into frame 0 for zero-pop looping .bvh clips."
+            ),
+            inputs=[
+                IO.String.Input("bvh_text", multiline=True),
+                IO.Int.Input("start_frame", default=0, min=0, max=10000, step=1),
+                IO.Int.Input("end_frame", default=0, min=0, max=10000, step=1, tooltip="0 = keep until last frame."),
+                IO.Int.Input("smooth_window", default=5, min=0, max=31, step=2, tooltip="Savitzky-Golay window (0 = off)."),
+                IO.Boolean.Input("make_seamless_loop", default=True),
+                IO.Int.Input("blend_frames", default=10, min=2, max=60, step=1),
+                IO.Boolean.Input("lock_root_xz", default=True, tooltip="Lock X/Z root translation for in-place engine walk/run cycles."),
+                IO.Boolean.Input("save_bvh", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/motion_loop"),
+            ],
+            outputs=[
+                IO.String.Output(display_name="bvh_text"),
+                IO.String.Output(display_name="bvh_path"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        bvh_text: str,
+        start_frame: int,
+        end_frame: int,
+        smooth_window: int,
+        make_seamless_loop: bool,
+        blend_frames: int,
+        lock_root_xz: bool,
+        save_bvh: bool,
+        filename_prefix: str,
+    ) -> IO.NodeOutput:
+        out_bvh, saved_path = clean_and_loop_bvh(
+            bvh_text=bvh_text,
+            start_frame=start_frame,
+            end_frame=end_frame,
+            smooth_window=smooth_window,
+            make_seamless_loop=make_seamless_loop,
+            blend_frames=blend_frames,
+            lock_root_xz=lock_root_xz,
+            save_bvh=save_bvh,
+            filename_prefix=filename_prefix,
+        )
+        return IO.NodeOutput(out_bvh, saved_path)
+
+
+class AtlantisAutoRigAndSkin(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisAutoRigAndSkin",
+            display_name="Atlantis 3D Character Auto-Rig, Heat Skin & Animate (GLB)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Fits an anatomical 22-bone Humanoid (Mixamo/HumanML3D) or 20-bone Quadruped skeleton to any "
+                "T-pose/A-pose character MESH, computes sparse Laplacian heat-diffusion skin weights, and exports "
+                "a genuine rigged/skinned (and optionally BVH-animated) glTF 2.0 .glb with zero Blender dependency."
+            ),
+            inputs=[
+                IO.Mesh.Input("mesh", tooltip="Character mesh (ideally T-pose or A-pose from TRELLIS.2 / FLiTo)."),
+                IO.Combo.Input(
+                    "rig_type",
+                    options=[
+                        "Humanoid 22-Bone (Mixamo / HumanML3D)",
+                        "Quadruped 20-Bone (Creature / Animal)",
+                    ],
+                    default="Humanoid 22-Bone (Mixamo / HumanML3D)",
+                ),
+                IO.Float.Input("skin_smoothness", default=0.35, min=0.0, max=2.0, step=0.05),
+                IO.Boolean.Input("save_rigged_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/rigged_character"),
+                IO.String.Input(
+                    "bvh_text",
+                    default="",
+                    multiline=True,
+                    optional=True,
+                    tooltip="Optional BVH motion clip from AtlantisTextToMotion or AtlantisBVHLoopAndClean to embed as glTF animation.",
+                ),
+            ],
+            outputs=[
+                IO.File3DGLB.Output(display_name="rigged_glb"),
+                IO.String.Output(display_name="glb_path"),
+                IO.Int.Output(display_name="bone_count"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        mesh: Types.MESH,
+        rig_type: str,
+        skin_smoothness: float,
+        save_rigged_glb: bool,
+        filename_prefix: str,
+        bvh_text: str = "",
+    ) -> IO.NodeOutput:
+        rigged_f3d, glb_path, n_bones = autorig_and_skin_mesh(
+            mesh=mesh,
+            rig_type=rig_type,
+            skin_smoothness=skin_smoothness,
+            bvh_text=bvh_text,
+            save_rigged_glb=save_rigged_glb,
+            filename_prefix=filename_prefix,
+        )
+        return IO.NodeOutput(rigged_f3d, glb_path, n_bones)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1083,6 +1262,9 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisLODAndCollision,
             AtlantisVideoKeyframeSample,
             AtlantisMultiViewDA3Merge,
+            AtlantisTextToMotion,
+            AtlantisBVHLoopAndClean,
+            AtlantisAutoRigAndSkin,
         ]
 
 

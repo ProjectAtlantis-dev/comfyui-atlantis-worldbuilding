@@ -25,10 +25,17 @@ Local 3D worldbuilding, PBR material synthesis, 360° HDRI skyboxes, Apple Silic
 12. **`Atlantis Multi-View DA3 to Merged 3D Mesh` (`AtlantisMultiViewDA3Merge`)** — Merges all world-aligned camera views from ComfyUI's built-in `Depth Anything 3 (multiview)` into one unified 3D environment `MESH` (`.glb`).
 13. **`Atlantis Game-Ready LOD Chain & Collision Exporter` (`AtlantisLODAndCollision`)** — Generates `LOD0` / `LOD1` / `LOD2` decimated meshes + watertight convex hull collision mesh and exports engine-named bundles for **Unreal (`UCX_`)**, **Godot (`-convcolonly`)**, or **Unity**.
 
+### 3D Character Rigging & Animation (100% MIT, Zero Blender)
+14. **`Atlantis Text to 3D Character Animation (MoMask MIT)` (`AtlantisTextToMotion`)** — Runs MIT [`EricGuo5513/momask-codes`](https://github.com/EricGuo5513/momask-codes) RVQ-VAE + Masked/Residual Transformers on Apple Silicon MPS: prompt → 22-joint HumanML3D animation exported as standard **`.bvh`** + **animated skeletal `.glb`** preview.
+15. **`Atlantis BVH Seamless Loop & Motion Cleaner` (`AtlantisBVHLoopAndClean`)** — Trims, Savitzky-Golay smooths, locks X/Z root drift for in-place game locomotion, and smoothly wraps frame `N` back to frame `0` (raised-cosine Euler angle blend) for any `.bvh` (from `AtlantisTextToMotion` or `SAM 3D Body`).
+16. **`Atlantis 3D Character Auto-Rig, Heat Skin & Animate (GLB)` (`AtlantisAutoRigAndSkin`)** — Fits an anatomical 22-bone Humanoid (Mixamo/HumanML3D) or 20-bone Quadruped skeleton to any T-pose/A-pose character `MESH`, computes sparse Laplacian heat-diffusion skin weights (`scipy.sparse`), and exports a genuine rigged/skinned (and optionally BVH-animated) glTF 2.0 `.glb` via `pygltflib`.
+
 ## Included Workflows (`example_workflows/`)
 
 | Workflow | Pipeline |
 | --- | --- |
+| `3D_Character_Text_to_Animation_and_AutoRig_GLB.json` | Prompt → T-Pose Character → MIT MoMask Text-to-Motion → Seamless BVH Loop → Rigged & Animated `.glb` |
+| `3D_Character_TPose_Turnaround_Sheet.json` | Prompt → T-Pose Front + Back + Side Orthographic Turnaround Sheet via Qwen-Image 2.1 MLX |
 | `3D_Apple_FLiTo_MLX_Image_to_3D_Splat_and_GLB.json` | Single image → Apple FLiTo (pure MLX) → 3D Splat `.ply` + `SplatToMesh` → LODs/Collision `.glb` |
 | `3D_Apple_SHARP_Photo_to_3D_Scene_Splat.json` | Single scene photo → Apple SHARP (MPS) → metric 3D Gaussian Splat `.ply` |
 | `3D_World_Terrain_Erosion_Biomes_and_UE_Export.json` | Prompt → Tatami PBR → Hydraulic Erosion + Biome Splatmap + 16-bit/.r16 → PBR Terrain + Unreal LODs |
@@ -60,6 +67,7 @@ pip install --no-deps "https://github.com/apple-aiml-research/ml-flito/archive/r
 
 This repository contains MIT-licensed original wrapper/utility code and integrates with or adapts workflows for the following upstream projects:
 
+- **[`EricGuo5513/momask-codes`](https://github.com/EricGuo5513/momask-codes)** (MIT, Copyright (c) 2023 Chuan Guo; checkpoints via `pgarces/momask-checkpoints`) — RVQ-VAE, Masked Transformer, and Residual Transformer architecture in `vendor_momask/` powering `AtlantisTextToMotion`.
 - **[`Comfy-Org/Comfy-Tatami`](https://huggingface.co/Comfy-Org/Comfy-Tatami)** (Apache-2.0) — Tatami PBR LoRA weights, Marigold v2 VAEs, and conditioning embeddings.
 - **[`filipstrand/mflux`](https://github.com/filipstrand/mflux)** (MIT) — Apple Silicon MLX `QwenTransformer` implementation and quantization primitives.
 - **[`apple-aiml-research/ml-flito`](https://github.com/apple-aiml-research/ml-flito)** (Apple AMLR Model License — non-commercial research/testing only) — FLiTo MLX model architecture and checkpoints (`apple/FLiTo`).
