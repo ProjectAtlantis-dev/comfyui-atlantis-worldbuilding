@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-atlantis-worldbuilding"
-description = "Local 3D worldbuilding, PBR material, and game character rigging/animation studio for ComfyUI on Apple Silicon (MLX + MPS): MLX Comfy Tatami 5-map PBR with seamless tiling, ORM packing, 360 HDRI skyboxes, Apple SHARP & native MLX FLiTo 3D Gaussian Splats, terrain hydraulic erosion + biome splatmaps + 16-bit UE/Unity export, PBR 2-material blending, terrain prop scattering, layered 3D scene splitting, game-ready LODs + collision hulls, multi-view video-to-3D, MIT MoMask text-to-3D animation, BVH seamless looping, and anatomical auto-rigging + Laplacian heat-diffusion skinning to rigged glTF 2.0 .glb."
-version = "0.3.0"
+description = "Local 3D worldbuilding, PBR material, H3-to-Splat-to-GLB, and game character rigging/animation studio for ComfyUI on Apple Silicon (MLX + MPS): MLX Comfy Tatami 5-map PBR with seamless tiling, ORM packing, 360 HDRI skyboxes, Apple SHARP & native MLX FLiTo 3D Gaussian Splats, MiniMax H3 360-degree orbit-to-DA3-splat (+Brush COLMAP/RGBA dataset export) to mesh, terrain hydraulic erosion + biome splatmaps + 16-bit UE/Unity export, PBR 2-material blending, terrain prop scattering, layered 3D scene splitting, game-ready LODs + collision hulls, multi-view video-to-3D, MIT MoMask text-to-3D animation, BVH seamless looping, and anatomical auto-rigging + Laplacian heat-diffusion skinning to rigged glTF 2.0 .glb."
+version = "0.4.0"
 license = { file = "LICENSE" }
 dependencies = ["mflux>=0.24.0", "numpy", "Pillow", "scipy", "plyfile", "pygltflib"]
 

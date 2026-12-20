@@ -23,17 +23,21 @@ Local 3D worldbuilding, PBR material synthesis, 360° HDRI skyboxes, Apple Silic
 10. **`Atlantis Layered 3D Scene Depth Splitter` (`AtlantisLayeredSceneSplit`)** — Splits image + depth into foreground cutout, midground, sky dome, and dilated background-inpaint mask to eliminate rubber-sheet stretching in parallax 3D scenes.
 11. **`Atlantis Multi-View Video Keyframe Sampler` (`AtlantisVideoKeyframeSample`)** — Selects the sharpest evenly spaced frames (Laplacian blur scoring) from a pan/orbit video for multi-view 3D reconstruction.
 12. **`Atlantis Multi-View DA3 to Merged 3D Mesh` (`AtlantisMultiViewDA3Merge`)** — Merges all world-aligned camera views from ComfyUI's built-in `Depth Anything 3 (multiview)` into one unified 3D environment `MESH` (`.glb`).
-13. **`Atlantis Game-Ready LOD Chain & Collision Exporter` (`AtlantisLODAndCollision`)** — Generates `LOD0` / `LOD1` / `LOD2` decimated meshes + watertight convex hull collision mesh and exports engine-named bundles for **Unreal (`UCX_`)**, **Godot (`-convcolonly`)**, or **Unity**.
+13. **`Atlantis H3 Orbit Subject Prep (Neutral Void)` (`AtlantisOrbitSubjectPrep`)** — Centers a BiRefNet-masked subject on a shadowless neutral mid-grey void sized to multiples of 32 for MiniMax H3 first+last-frame (`FL2V`) 360° orbital turnarounds.
+14. **`Atlantis Multi-View DA3 to 3D Gaussian Splat (+Brush Dataset)` (`AtlantisMultiViewDA3ToSplat`)** — Fuses multi-view Depth Anything 3 poses/depth and per-frame BiRefNet foreground masks from a 360° orbit video into an oriented ComfyUI `SPLAT` (`.ply`) wired directly into `SplatToMesh` → `SaveGLB`, plus optional COLMAP `sparse/0` + RGBA dataset export for Metal 3DGS refinement via `ArthurBrussee/brush`.
+15. **`Atlantis Game-Ready LOD Chain & Collision Exporter` (`AtlantisLODAndCollision`)** — Generates `LOD0` / `LOD1` / `LOD2` decimated meshes + watertight convex hull collision mesh and exports engine-named bundles for **Unreal (`UCX_`)**, **Godot (`-convcolonly`)**, or **Unity**.
 
 ### 3D Character Rigging & Animation (100% MIT, Zero Blender)
-14. **`Atlantis Text to 3D Character Animation (MoMask MIT)` (`AtlantisTextToMotion`)** — Runs MIT [`EricGuo5513/momask-codes`](https://github.com/EricGuo5513/momask-codes) RVQ-VAE + Masked/Residual Transformers on Apple Silicon MPS: prompt → 22-joint HumanML3D animation exported as standard **`.bvh`** + **animated skeletal `.glb`** preview.
-15. **`Atlantis BVH Seamless Loop & Motion Cleaner` (`AtlantisBVHLoopAndClean`)** — Trims, Savitzky-Golay smooths, locks X/Z root drift for in-place game locomotion, and smoothly wraps frame `N` back to frame `0` (raised-cosine Euler angle blend) for any `.bvh` (from `AtlantisTextToMotion` or `SAM 3D Body`).
-16. **`Atlantis 3D Character Auto-Rig, Heat Skin & Animate (GLB)` (`AtlantisAutoRigAndSkin`)** — Fits an anatomical 22-bone Humanoid (Mixamo/HumanML3D) or 20-bone Quadruped skeleton to any T-pose/A-pose character `MESH`, computes sparse Laplacian heat-diffusion skin weights (`scipy.sparse`), and exports a genuine rigged/skinned (and optionally BVH-animated) glTF 2.0 `.glb` via `pygltflib`.
+16. **`Atlantis Text to 3D Character Animation (MoMask MIT)` (`AtlantisTextToMotion`)** — Runs MIT [`EricGuo5513/momask-codes`](https://github.com/EricGuo5513/momask-codes) RVQ-VAE + Masked/Residual Transformers on Apple Silicon MPS: prompt → 22-joint HumanML3D animation exported as standard **`.bvh`** + **animated skeletal `.glb`** preview.
+17. **`Atlantis BVH Seamless Loop & Motion Cleaner` (`AtlantisBVHLoopAndClean`)** — Trims, Savitzky-Golay smooths, locks X/Z root drift for in-place game locomotion, and smoothly wraps frame `N` back to frame `0` (raised-cosine Euler angle blend) for any `.bvh` (from `AtlantisTextToMotion` or `SAM 3D Body`).
+18. **`Atlantis 3D Character Auto-Rig, Heat Skin & Animate (GLB)` (`AtlantisAutoRigAndSkin`)** — Fits an anatomical 22-bone Humanoid (Mixamo/HumanML3D) or 20-bone Quadruped skeleton to any T-pose/A-pose character `MESH`, computes sparse Laplacian heat-diffusion skin weights (`scipy.sparse`), and exports a genuine rigged/skinned (and optionally BVH-animated) glTF 2.0 `.glb` via `pygltflib`.
 
 ## Included Workflows (`example_workflows/`)
 
 | Workflow | Pipeline |
 | --- | --- |
+| `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json` | Single photo → BiRefNet Neutral Void → MiniMax H3 MLX 360° Orbit → DA3 Multiview (`fp32`) → 3D Gaussian Splat `.ply` + `SplatToMesh` → `.glb` + Brush COLMAP/RGBA dataset |
+| `3D_Brush_Trained_Splat_to_GLB.json` | Load Metal-trained Brush `.ply` (`Load3D`) → `File3DToSplat` → Orbit Video Preview + `SplatToMesh` → LODs/Collision `.glb` |
 | `3D_Character_Text_to_Animation_and_AutoRig_GLB.json` | Prompt → T-Pose Character → MIT MoMask Text-to-Motion → Seamless BVH Loop → Rigged & Animated `.glb` |
 | `3D_Character_TPose_Turnaround_Sheet.json` | Prompt → T-Pose Front + Back + Side Orthographic Turnaround Sheet via Qwen-Image 2.1 MLX |
 | `3D_Apple_FLiTo_MLX_Image_to_3D_Splat_and_GLB.json` | Single image → Apple FLiTo (pure MLX) → 3D Splat `.ply` + `SplatToMesh` → LODs/Collision `.glb` |
@@ -74,4 +78,6 @@ This repository contains MIT-licensed original wrapper/utility code and integrat
 - **[`apple-aiml-research/ml-sharp`](https://github.com/apple-aiml-research/ml-sharp)** (Apple AMLR Model License — non-commercial research/testing only) — SHARP monocular 3D Gaussian Splat predictor (`apple/Sharp`).
 - **[`microsoft/TRELLIS`](https://huggingface.co/microsoft/TRELLIS-image-large)** & **[`microsoft/TRELLIS.2-4B`](https://huggingface.co/microsoft/TRELLIS.2-4B)** (MIT) — Sparse structure decoder & 3D PBR generation weights.
 - **[`facebookresearch/dinov2`](https://github.com/facebookresearch/dinov2)** via `timm` (Apache-2.0) — DINOv2 ViT-L/14 backbone weights.
-- **[`Comfy-Org/ComfyUI`](https://github.com/comfyanonymous/ComfyUI)** (GPL-3.0, host application) — Built-in native 3D nodes & reference workflows (`Pixal3D`, `UltraTex`, `MoGe`, `TripoSplat`, `Depth Anything 3`, `SAM 3D Body`).
+- **[`tazmannner/ComfyUI-H3-Splat`](https://github.com/tazmannner/ComfyUI-H3-Splat)** (MIT) — Community inspiration for the neutral-void MiniMax H3 360° orbit → 3D Gaussian Splat pipeline, adapted here into a CUDA-free Apple Silicon MLX/MPS + Depth Anything 3 workflow.
+- **[`ArthurBrussee/brush`](https://github.com/ArthurBrussee/brush)** (Apache-2.0) — Cross-platform WebGPU/Metal 3D Gaussian Splatting trainer compatible with the COLMAP + RGBA datasets exported by `AtlantisMultiViewDA3ToSplat`.
+- **[`Comfy-Org/ComfyUI`](https://github.com/comfyanonymous/ComfyUI)** (GPL-3.0, host application) — Built-in native 3D nodes & reference workflows (`Pixal3D`, `UltraTex`, `MoGe`, `TripoSplat`, `Depth Anything 3`, `SAM 3D Body`, `SplatToMesh`, `RenderSplat`).

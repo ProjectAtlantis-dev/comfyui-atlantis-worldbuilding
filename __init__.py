@@ -19,6 +19,7 @@ from .character_rig_motion import (
     clean_and_loop_bvh,
     run_momask_text_to_motion,
 )
+from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
 from .scene_tools import (
     _vertex_cluster_decimate,
     build_convex_collision_mesh,
@@ -1245,6 +1246,122 @@ class AtlantisAutoRigAndSkin(IO.ComfyNode):
         return IO.NodeOutput(rigged_f3d, glb_path, n_bones)
 
 
+class AtlantisOrbitSubjectPrep(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisOrbitSubjectPrep",
+            display_name="Atlantis H3 Orbit Subject Prep (Neutral Void)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Centers a BiRefNet-masked subject on a shadowless neutral mid-grey void sized to multiples of 32 "
+                "for MiniMax H3 first+last-frame (FL2V) 360-degree orbital turnaround videos."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Source subject image."),
+                IO.Mask.Input("foreground_mask", optional=True, tooltip="Optional foreground mask from RemoveBackground (BiRefNet)."),
+                IO.Int.Input("target_width", default=768, min=256, max=2048, step=32),
+                IO.Int.Input("target_height", default=768, min=256, max=2048, step=32),
+                IO.Float.Input("subject_fill_ratio", default=0.78, min=0.35, max=0.95, step=0.02),
+                IO.Float.Input("bg_gray_level", default=0.50, min=0.0, max=1.0, step=0.02),
+                IO.Int.Input("mask_feather_px", default=1, min=0, max=8, step=1),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="orbit_image"),
+                IO.Mask.Output(display_name="alpha_mask"),
+                IO.Int.Output(display_name="width"),
+                IO.Int.Output(display_name="height"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        target_width: int,
+        target_height: int,
+        subject_fill_ratio: float,
+        bg_gray_level: float,
+        mask_feather_px: int,
+        foreground_mask: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        out_img, out_mask, w, h = prep_orbit_subject_on_void(
+            image=image,
+            foreground_mask=foreground_mask,
+            target_width=target_width,
+            target_height=target_height,
+            subject_fill_ratio=subject_fill_ratio,
+            bg_gray_level=bg_gray_level,
+            mask_feather_px=mask_feather_px,
+        )
+        return IO.NodeOutput(out_img, out_mask, w, h)
+
+
+class AtlantisMultiViewDA3ToSplat(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        from comfy_extras.nodes_depth_anything_3 import DA3Geometry
+
+        return IO.Schema(
+            node_id="AtlantisMultiViewDA3ToSplat",
+            display_name="Atlantis Multi-View DA3 to 3D Gaussian Splat (+Brush Dataset)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Fuses multi-view Depth Anything 3 poses/depth and optional BiRefNet foreground masks from a "
+                "360-degree MiniMax H3 orbit video into an oriented ComfyUI SPLAT (.ply) ready for SplatToMesh -> SaveGLB, "
+                "plus optional COLMAP+RGBA dataset export for Metal 3DGS refinement in ArthurBrussee/brush."
+            ),
+            inputs=[
+                DA3Geometry.Input("da3_geometry"),
+                IO.Mask.Input("foreground_masks", optional=True, tooltip="Optional per-frame BiRefNet masks matching the sampled keyframes."),
+                IO.Float.Input("mask_threshold", default=0.50, min=0.05, max=0.95, step=0.05),
+                IO.Int.Input("mask_erode_px", default=2, min=0, max=8, step=1, tooltip="Erode mask edge to strip silhouette depth-bleeding fringes."),
+                IO.Float.Input("confidence_threshold", default=0.15, min=0.0, max=1.0, step=0.02),
+                IO.Float.Input("edge_gradient_threshold", default=0.05, min=0.0, max=0.5, step=0.01),
+                IO.Int.Input("voxel_resolution", default=256, min=64, max=512, step=32),
+                IO.Float.Input("point_scale_mult", default=1.20, min=0.5, max=3.0, step=0.05),
+                IO.Int.Input("max_gaussians", default=250000, min=10000, max=1000000, step=10000),
+                IO.Boolean.Input("export_brush_dataset", default=True, tooltip="Export COLMAP sparse/0 + RGBA frames for optional Metal 3DGS training in Brush."),
+                IO.String.Input("dataset_prefix", default="worldbuilding/brush_datasets/h3_orbit"),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.File3DSplatAny.Output(display_name="ply_file"),
+                IO.String.Output(display_name="brush_dataset_dir"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        da3_geometry: dict,
+        mask_threshold: float,
+        mask_erode_px: int,
+        confidence_threshold: float,
+        edge_gradient_threshold: float,
+        voxel_resolution: int,
+        point_scale_mult: float,
+        max_gaussians: int,
+        export_brush_dataset: bool,
+        dataset_prefix: str,
+        foreground_masks: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        splat, ply_file, dataset_dir = da3_multiview_to_splat(
+            da3_geometry=da3_geometry,
+            foreground_masks=foreground_masks,
+            mask_threshold=mask_threshold,
+            mask_erode_px=mask_erode_px,
+            confidence_threshold=confidence_threshold,
+            edge_gradient_threshold=edge_gradient_threshold,
+            voxel_resolution=voxel_resolution,
+            point_scale_mult=point_scale_mult,
+            max_gaussians=max_gaussians,
+            export_brush_dataset=export_brush_dataset,
+            dataset_prefix=dataset_prefix,
+        )
+        return IO.NodeOutput(splat, ply_file, dataset_dir)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1265,6 +1382,8 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisTextToMotion,
             AtlantisBVHLoopAndClean,
             AtlantisAutoRigAndSkin,
+            AtlantisOrbitSubjectPrep,
+            AtlantisMultiViewDA3ToSplat,
         ]
 
 
