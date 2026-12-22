@@ -1,7 +1,7 @@
 {
   "id": "atlantis-3d-character-tpose-turnaround",
   "revision": 0,
-  "last_node_id": 6,
+  "last_node_id": 7,
   "last_link_id": 5,
   "nodes": [
     {
@@ -238,6 +238,27 @@
       },
       "widgets_values": [
         "worldbuilding/tpose_side"
+      ]
+    },
+    {
+      "id": 7,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        750.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 3D Character T-Pose Turnaround Sheet (MLX)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 32 GB** (`24 GB` with `quantize=4-bit`).\n- **License:** Apache-2.0 (Qwen-Image 2.1 Turbo) \u2014 Commercial-Safe."
       ]
     }
   ],

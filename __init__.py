@@ -1077,11 +1077,12 @@ class AtlantisTextToMotion(IO.ComfyNode):
     def define_schema(cls):
         return IO.Schema(
             node_id="AtlantisTextToMotion",
-            display_name="Atlantis Text to 3D Character Animation (MoMask MIT)",
+            display_name="MoMask Text to 3D Animation (BVH + GLB, MIT)",
             category="worldbuilding/atlantis",
             description=(
-                "Generates reusable 22-joint 3D character animations directly from text prompts (walk, run, dodge, "
-                "sword slash, dance) using MIT MoMask on Apple Silicon MPS — outputs standard .bvh + animated preview .glb."
+                "Apple Silicon MPS + BVH/GLB port of MIT MoMask (EricGuo5513/momask-codes): generates reusable "
+                "22-joint 3D character animations directly from text prompts (walk, run, dodge, sword slash, dance) "
+                "and exports standard .bvh + playable animated preview .glb without Blender."
             ),
             inputs=[
                 IO.String.Input(

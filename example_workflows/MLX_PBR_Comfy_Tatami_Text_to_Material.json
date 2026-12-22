@@ -24,7 +24,7 @@
         "Node name for S&R": "MarkdownNote"
       },
       "widgets_values": [
-        "## MLX Comfy Tatami \u2014 Text to 5-Map PBR (100% Apple Metal MLX)\n\n1. **MLX Image Generate (`Qwen-Image 2.1 Turbo`)** creates a flat top-down orthographic surface texture (`1024\u00d71024`, 8 steps) and frees Metal RAM.\n2. **MLX Comfy Tatami PBR (8-bit MLX)** converts it into **BaseColor, Normal, 16-bit Height, Roughness, and AO** at `~2.6s/map`."
+        "## MLX Comfy Tatami PBR (Prompt -> 5 Maps)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`8-bit`) or **16 GB** (`4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami` & Qwen-Image) + MIT (Project Atlantis MLX port) \u2014 Commercial-Safe."
       ],
       "title": "Guide: Text-to-PBR MLX"
     },

@@ -24,7 +24,7 @@
         "Node name for S&R": "MarkdownNote"
       },
       "widgets_values": [
-        "## MLX Comfy Tatami \u2014 Image to 5-Map PBR (Apple Metal)\n\n- Runs **Comfy-Org/Comfy-Tatami** natively in **8-bit (or 4-bit) MLX** with zero-reload LoRA switching (`~2.6s/map`, `~24 GB` peak RAM, `0.9999` correlation with BF16).\n- Outputs all 5 PBR maps in one node: **BaseColor**, **Normal**, **16-bit Height**, **Roughness**, and **AO** ready for Blender, Unreal Engine 5, Unity, and Three.js."
+        "## MLX Comfy Tatami PBR (Photo -> 5 Maps)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`8-bit`, `~2.65s/map` warm on M1 Ultra) or **16 GB** (`4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami` weights) + MIT (Project Atlantis MLX port) \u2014 Commercial-Safe."
       ],
       "title": "Guide: MLX Comfy Tatami"
     },

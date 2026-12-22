@@ -1,7 +1,7 @@
 {
   "id": "atlantis-3d-character-motion-autorig",
   "revision": 0,
-  "last_node_id": 7,
+  "last_node_id": 8,
   "last_link_id": 6,
   "nodes": [
     {
@@ -319,6 +319,27 @@
       },
       "widgets_values": [
         "worldbuilding/hero_rigged_preview"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        730.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 3D Character Text-to-Animation (MoMask) & Auto-Rig (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 16 GB** for MoMask + Auto-Rig/Skin (`32 GB` if running Qwen-Image 2.1 T-pose generation in the same workflow; use `4-bit` on 24 GB Macs).\n- **License:** **100% Commercial-Safe** \u2014 MIT (`EricGuo5513/momask-codes` + Project Atlantis MPS/BVH/GLB port & original Laplacian heat-diffusion auto-rigger) + Apache-2.0 (Qwen-Image)."
       ]
     }
   ],

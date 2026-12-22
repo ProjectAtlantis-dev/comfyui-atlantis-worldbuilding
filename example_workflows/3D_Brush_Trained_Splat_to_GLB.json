@@ -404,7 +404,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## Brush Metal-Trained 3DGS Splat -> Turntable + Game-Ready .GLB\n\n1. After running `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json`, train the exported COLMAP+RGBA dataset on Apple Silicon Metal:\n   `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`\n2. Select the trained `.ply` in **Load3D** (`3d/brush_splats/..._brush.ply`) and queue.\n3. Outputs a 360\u00b0 **RenderSplat** turntable video + solid colored `.glb` + Unreal/Godot/Unity LOD0\u20132 & collision pack."
+        "## Brush Metal-Trained 3DGS Splat -> Turntable + Game-Ready .GLB\n\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB**.\n- **License:** Apache-2.0 (`ArthurBrussee/brush`) + MIT (`AtlantisLODAndCollision`) \u2014 Commercial-Safe.\n- **Steps:** Run `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`, select `3d/brush_splats/..._brush.ply` in **Load3D**, and queue."
       ]
     }
   ],

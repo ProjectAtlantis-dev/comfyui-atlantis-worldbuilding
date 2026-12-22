@@ -1,7 +1,7 @@
 {
   "id": "atlantis-world-360-hdri-skybox",
   "revision": 0,
-  "last_node_id": 4,
+  "last_node_id": 5,
   "last_link_id": 2,
   "nodes": [
     {
@@ -121,6 +121,27 @@
       },
       "widgets_values": [
         "worldbuilding/skybox_360_preview"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        490.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 360\u00b0 Radiance HDRI Skybox Builder (.hdr)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` at `4-bit`).\n- **License:** Apache-2.0 (Qwen-Image) + MIT (original Project Atlantis skybox seam/pole/RGBE exporter) \u2014 Commercial-Safe."
       ]
     }
   ],

@@ -1,7 +1,7 @@
 {
   "id": "atlantis-world-video-to-3d-da3",
   "revision": 0,
-  "last_node_id": 8,
+  "last_node_id": 9,
   "last_link_id": 7,
   "nodes": [
     {
@@ -261,6 +261,27 @@
       },
       "widgets_values": [
         "worldbuilding/video_3d_environment"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        570.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## Multi-View Video to 3D Environment (.GLB via DA3)\n\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB**. Keep `LoadDA3Model` on `fp32` on Apple Silicon MPS.\n- **License:** Apache-2.0 (Depth Anything 3) + MIT (original Project Atlantis keyframe sampler & DA3 merger) \u2014 Commercial-Safe."
       ]
     }
   ],

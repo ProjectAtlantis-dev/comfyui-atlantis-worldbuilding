@@ -1,7 +1,7 @@
 {
   "id": "atlantis-world-seamless-pbr-terrain",
   "revision": 0,
-  "last_node_id": 8,
+  "last_node_id": 9,
   "last_link_id": 12,
   "nodes": [
     {
@@ -330,6 +330,27 @@
       },
       "widgets_values": [
         "worldbuilding/pbr_2x2_tile_preview"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        810.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## Seamless MLX Tatami PBR & Displaced Terrain (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (Project Atlantis MLX port & terrain/PBR nodes) \u2014 Commercial-Safe."
       ]
     }
   ],

@@ -1,7 +1,7 @@
 {
   "id": "atlantis-world-terrain-erosion-biomes",
   "revision": 0,
-  "last_node_id": 8,
+  "last_node_id": 9,
   "last_link_id": 14,
   "nodes": [
     {
@@ -460,6 +460,27 @@
       },
       "widgets_values": [
         "worldbuilding/alpine_biome_splatmap"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        40.0,
+        830.0
+      ],
+      "size": [
+        640,
+        210
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 3D Terrain Erosion, Biomes & Unreal/Unity Export\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit` on `MLXComfyTatamiPBR`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (original Project Atlantis erosion/biome/terrain/LOD nodes) \u2014 Commercial-Safe."
       ]
     }
   ],
