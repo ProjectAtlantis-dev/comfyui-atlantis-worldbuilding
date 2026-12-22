@@ -131,8 +131,8 @@
         490.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 3,
@@ -141,7 +141,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## 360\u00b0 Radiance HDRI Skybox Builder (.hdr)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` at `4-bit`).\n- **License:** Apache-2.0 (Qwen-Image) + MIT (original Project Atlantis skybox seam/pole/RGBE exporter) \u2014 Commercial-Safe."
+        "## 360\u00b0 Radiance HDRI Skybox Builder (.hdr)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` at `4-bit`).\n- **License:** Apache-2.0 (Qwen-Image) + MIT (original Project Atlantis skybox seam/pole/RGBE exporter) \u2014 Commercial-Safe.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageGenerate`), or swap it for `LoadImage`."
       ]
     }
   ],

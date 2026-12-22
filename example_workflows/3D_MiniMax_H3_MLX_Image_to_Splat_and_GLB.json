@@ -734,7 +734,7 @@
         640
       ],
       "size": [
-        620,
+        660,
         260
       ],
       "flags": {},
@@ -744,7 +744,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## MiniMax H3 MLX Image -> 3D Splat -> 3D Mesh (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 64 GB recommended** (`48 GB` minimum with `stream_blocks=True` and `stream_block_group_size=12..20` on `MiniMaxH3MLXLoader`; **not recommended on 16\u201332 GB Macs**).\n- **Licenses:** MiniMax H3 Community License + Depth Anything 3 (Apache-2.0) + BiRefNet (MIT) + original Project Atlantis prep/DA3-to-Splat nodes (MIT).\n- **How to use:** Load a single subject photo in **LoadImage** and queue. Outputs the 360\u00b0 orbit `.mp4`, instant `.ply` splat, solid `.glb` mesh, and a COLMAP+RGBA dataset.\n- **Optional Metal 3DGS Polish (Brush, Apache-2.0):** Run `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`, then open `3D_Brush_Trained_Splat_to_GLB.json`."
+        "## MiniMax H3 MLX Image -> 3D Splat -> 3D Mesh (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 64 GB recommended** (`48 GB` minimum with `stream_blocks=True` and `stream_block_group_size=12..20` on `MiniMaxH3MLXLoader`; **not recommended on 16\u201332 GB Macs**).\n- **Licenses:** MiniMax H3 Community License + Depth Anything 3 (Apache-2.0) + BiRefNet (MIT) + original Project Atlantis prep/DA3-to-Splat nodes (MIT).\n- **How to use:** Load a single subject photo in **LoadImage** and queue. Outputs the 360\u00b0 orbit `.mp4`, instant `.ply` splat, solid `.glb` mesh, and a COLMAP+RGBA dataset.\n- **Optional Metal 3DGS Polish (Brush, Apache-2.0):** Run `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`, then open `3D_Brush_Trained_Splat_to_GLB.json`.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/ComfyUI-MiniMax-H3-MLX`** (`MiniMaxH3MLXLoader`, `MiniMaxH3MLXGenerate`) + `minimax-h3-mac`."
       ]
     }
   ],

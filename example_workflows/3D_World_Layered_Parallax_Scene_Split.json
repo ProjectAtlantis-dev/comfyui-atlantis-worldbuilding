@@ -319,8 +319,8 @@
         780.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 7,
@@ -329,7 +329,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## Layered 3D Parallax Scene Split & Background Inpaint\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` at `4-bit`).\n- **License:** Apache-2.0 (Depth Anything 3 & Qwen-Image) + MIT (original Project Atlantis depth splitter) \u2014 Commercial-Safe."
+        "## Layered 3D Parallax Scene Split & Background Inpaint\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` at `4-bit`).\n- **License:** Apache-2.0 (Depth Anything 3 & Qwen-Image) + MIT (original Project Atlantis depth splitter) \u2014 Commercial-Safe.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageEdit`) for background inpainting."
       ]
     }
   ],

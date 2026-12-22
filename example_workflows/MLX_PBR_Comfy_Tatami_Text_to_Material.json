@@ -12,8 +12,8 @@
         20
       ],
       "size": [
-        460,
-        195
+        660,
+        240
       ],
       "flags": {},
       "order": 0,
@@ -24,7 +24,7 @@
         "Node name for S&R": "MarkdownNote"
       },
       "widgets_values": [
-        "## MLX Comfy Tatami PBR (Prompt -> 5 Maps)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`8-bit`) or **16 GB** (`4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami` & Qwen-Image) + MIT (Project Atlantis MLX port) \u2014 Commercial-Safe."
+        "## MLX Comfy Tatami PBR (Prompt -> 5 Maps)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`8-bit`) or **16 GB** (`4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami` & Qwen-Image) + MIT (Project Atlantis MLX port) \u2014 Commercial-Safe.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageGenerate`). (For image-only input with zero extra packs, use `MLX_PBR_Comfy_Tatami_Image_to_Material.json`.)"
       ],
       "title": "Guide: Text-to-PBR MLX"
     },

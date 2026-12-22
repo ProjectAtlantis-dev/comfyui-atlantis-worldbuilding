@@ -44,26 +44,28 @@ All nodes and workflows run on **Apple Silicon Macs (M1, M2, M3, M4, M5 — Pro,
 
 ## Included Workflows (`example_workflows/`)
 
-| Workflow | Pipeline | Min Unified RAM | Model License / Commercial Use |
-| --- | --- | --- | --- |
-| `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json` | Single photo → BiRefNet Neutral Void → MiniMax H3 MLX 360° Orbit → DA3 Multiview (`fp32`) → 3D Gaussian Splat `.ply` + `SplatToMesh` → `.glb` + Brush COLMAP/RGBA dataset | **64 GB** (`48 GB` w/ `stream_blocks`) | MiniMax H3 Community + Apache-2.0 (DA3) + MIT (BiRefNet) |
-| `3D_Brush_Trained_Splat_to_GLB.json` | Load Metal-trained Brush `.ply` (`Load3D`) → `File3DToSplat` → 360° Turntable Video + `SplatToMesh` → LODs/Collision `.glb` | **16 GB** | Apache-2.0 (`ArthurBrussee/brush`) — Commercial-Safe |
-| `3D_Character_Text_to_Animation_and_AutoRig_GLB.json` | Prompt → T-Pose Character → MoMask Text-to-Motion → Seamless BVH Loop → Rigged & Animated `.glb` | **16 GB** (rig/motion) / **32 GB** (w/ Qwen-Image) | MIT (`momask-codes`) + Apache-2.0 (Qwen) — Commercial-Safe |
-| `3D_Character_TPose_Turnaround_Sheet.json` | Prompt → T-Pose Front + Back + Side Orthographic Turnaround Sheet via Qwen-Image 2.1 MLX | **32 GB** (`24 GB` at 4-bit) | Apache-2.0 (Qwen-Image) — Commercial-Safe |
-| `3D_Apple_FLiTo_MLX_Image_to_3D_Splat_and_GLB.json` | Single image → Apple FLiTo (pure MLX) → 3D Splat `.ply` + `SplatToMesh` → LODs/Collision `.glb` | **16 GB** | **Apple AMLR — Non-Commercial Research Only** |
-| `3D_Apple_SHARP_Photo_to_3D_Scene_Splat.json` | Single scene photo → Apple SHARP (MPS) → metric 3D Gaussian Splat `.ply` | **16 GB** | **Apple AMLR — Non-Commercial Research Only** |
-| `3D_World_Terrain_Erosion_Biomes_and_UE_Export.json` | Prompt → Tatami PBR → Hydraulic Erosion + Biome Splatmap + 16-bit/`.r16` → PBR Terrain + Unreal LODs | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) + MIT — Commercial-Safe |
-| `3D_World_Seamless_PBR_and_Terrain_GLB.json` | Prompt → Seamless MLX Tatami PBR → ORM Pack + 2×2 Preview → Displaced PBR Terrain `.glb` | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) + MIT — Commercial-Safe |
-| `3D_World_360_HDRI_Skybox.json` | Prompt → 2:1 360° Panorama → Seam/Pole Fix → Radiance `.hdr` Skybox | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Qwen-Image) + MIT — Commercial-Safe |
-| `3D_World_Layered_Parallax_Scene_Split.json` | Photo → Depth Anything 3 → FG/Mid/Sky Split + Dilated Inpaint Mask → MLX Background Inpaint | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (DA3 & Qwen) + MIT — Commercial-Safe |
-| `3D_World_Video_to_3D_Environment_DA3.json` | Pan/Orbit Video → Sharp Keyframes → DA3 Multiview (`fp32`) → Merged 3D Environment `.glb` | **16 GB** | Apache-2.0 (Depth Anything 3) + MIT — Commercial-Safe |
-| `MLX_PBR_Comfy_Tatami_Image_to_Material.json` | Surface photo → 5 PBR maps via `MLXComfyTatamiPBR` | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) — Commercial-Safe |
-| `MLX_PBR_Comfy_Tatami_Text_to_Material.json` | Prompt → `MLXImageGenerate` → 5 PBR maps via `MLXComfyTatamiPBR` | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) — Commercial-Safe |
-| `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` | Single image → ComfyUI native `Pixal3D` + `TRELLIS.2` (BF16) → PBR `.glb` | **32 GB** | MIT (`TRELLIS.2`) — Commercial-Safe |
-| `3D_UltraTex_Mesh_Retexture.json` | Untextured `.glb` + style ref → ComfyUI native `UltraTex` (BF16) → PBR texture bake | **32 GB** | Check upstream UltraTex model license |
-| `3D_MoGe_360_Panorama_to_World_Mesh.json` | 360° panorama → ComfyUI native `MoGe 2` → 3D environment shell `.glb` | **16 GB** | MIT (`microsoft/MoGe`) — Commercial-Safe |
-| `3D_TripoSplat_Image_to_Gaussian_Splat.json` | Single image → ComfyUI native `TripoSplat` → 3D Gaussian Splat `.ply`/`.spz` | **16 GB** | Check upstream `VAST-AI/TripoSplat` license |
-| `3D_SAM3DBody_Video_to_3D_Mocap.json` | Video/image → ComfyUI native `SAM 3D Body` → 3D pose, `.bvh` & skeletal `.glb` | **24 GB** | SAM License (`facebook/sam-3d-body`) |
+> **Note:** Zero third-party custom node packs are required. Workflows that generate initial concept images or MiniMax H3 orbit videos use sibling `ProjectAtlantis-dev` packs listed in the **Prerequisite Packs / Deps** column below (all available in ComfyUI Manager under publisher `projectatlantis`).
+
+| Workflow | Pipeline | Prerequisite Packs / Deps | Min Unified RAM | Model License / Commercial Use |
+| --- | --- | --- | --- | --- |
+| `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json` | Single photo → BiRefNet Neutral Void → MiniMax H3 MLX 360° Orbit → DA3 Multiview (`fp32`) → 3D Gaussian Splat `.ply` + `SplatToMesh` → `.glb` + Brush COLMAP/RGBA dataset | [`ComfyUI-MiniMax-H3-MLX`](https://github.com/ProjectAtlantis-dev/ComfyUI-MiniMax-H3-MLX) (`minimax-h3-mac`) | **64 GB** (`48 GB` w/ `stream_blocks`) | MiniMax H3 Community + Apache-2.0 (DA3) + MIT (BiRefNet) |
+| `3D_Brush_Trained_Splat_to_GLB.json` | Load Metal-trained Brush `.ply` (`Load3D`) → `File3DToSplat` → 360° Turntable Video + `SplatToMesh` → LODs/Collision `.glb` | External [`ArthurBrussee/brush`](https://github.com/ArthurBrussee/brush) CLI to train `.ply` (graph itself: none) | **16 GB** | Apache-2.0 (`ArthurBrussee/brush`) — Commercial-Safe |
+| `3D_Character_Text_to_Animation_and_AutoRig_GLB.json` | Prompt → T-Pose Character → MoMask Text-to-Motion → Seamless BVH Loop → Rigged & Animated `.glb` | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate` — optional if loading your own `.glb`) | **16 GB** (rig/motion) / **32 GB** (w/ Qwen-Image) | MIT (`momask-codes`) + Apache-2.0 (Qwen) — Commercial-Safe |
+| `3D_Character_TPose_Turnaround_Sheet.json` | Prompt → T-Pose Front + Back + Side Orthographic Turnaround Sheet via Qwen-Image 2.1 MLX | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate`, `MLXImageEdit`) | **32 GB** (`24 GB` at 4-bit) | Apache-2.0 (Qwen-Image) — Commercial-Safe |
+| `3D_Apple_FLiTo_MLX_Image_to_3D_Splat_and_GLB.json` | Single image → Apple FLiTo (pure MLX) → 3D Splat `.ply` + `SplatToMesh` → LODs/Collision `.glb` | Optional pip: `ml-flito` + `plibs` | **16 GB** | **Apple AMLR — Non-Commercial Research Only** |
+| `3D_Apple_SHARP_Photo_to_3D_Scene_Splat.json` | Single scene photo → Apple SHARP (MPS) → metric 3D Gaussian Splat `.ply` | Optional pip: `ml-sharp` | **16 GB** | **Apple AMLR — Non-Commercial Research Only** |
+| `3D_World_Terrain_Erosion_Biomes_and_UE_Export.json` | Prompt → Tatami PBR → Hydraulic Erosion + Biome Splatmap + 16-bit/`.r16` → PBR Terrain + Unreal LODs | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate`) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) + MIT — Commercial-Safe |
+| `3D_World_Seamless_PBR_and_Terrain_GLB.json` | Prompt → Seamless MLX Tatami PBR → ORM Pack + 2×2 Preview → Displaced PBR Terrain `.glb` | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate`) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) + MIT — Commercial-Safe |
+| `3D_World_360_HDRI_Skybox.json` | Prompt → 2:1 360° Panorama → Seam/Pole Fix → Radiance `.hdr` Skybox | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate`) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Qwen-Image) + MIT — Commercial-Safe |
+| `3D_World_Layered_Parallax_Scene_Split.json` | Photo → Depth Anything 3 → FG/Mid/Sky Split + Dilated Inpaint Mask → MLX Background Inpaint | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageEdit`) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (DA3 & Qwen) + MIT — Commercial-Safe |
+| `3D_World_Video_to_3D_Environment_DA3.json` | Pan/Orbit Video → Sharp Keyframes → DA3 Multiview (`fp32`) → Merged 3D Environment `.glb` | None (this pack + ComfyUI built-ins) | **16 GB** | Apache-2.0 (Depth Anything 3) + MIT — Commercial-Safe |
+| `MLX_PBR_Comfy_Tatami_Image_to_Material.json` | Surface photo → 5 PBR maps via `MLXComfyTatamiPBR` | None (this pack + ComfyUI built-ins) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) — Commercial-Safe |
+| `MLX_PBR_Comfy_Tatami_Text_to_Material.json` | Prompt → `MLXImageGenerate` → 5 PBR maps via `MLXComfyTatamiPBR` | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (`MLXImageGenerate`) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (Comfy-Tatami) — Commercial-Safe |
+| `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` | Single image → ComfyUI native `Pixal3D` + `TRELLIS.2` (BF16) → PBR `.glb` | None (ComfyUI built-in nodes) | **32 GB** | MIT (`TRELLIS.2`) — Commercial-Safe |
+| `3D_UltraTex_Mesh_Retexture.json` | Untextured `.glb` + style ref → ComfyUI native `UltraTex` (BF16) → PBR texture bake | None (ComfyUI built-in nodes) | **32 GB** | Check upstream UltraTex model license |
+| `3D_MoGe_360_Panorama_to_World_Mesh.json` | 360° panorama → ComfyUI native `MoGe 2` → 3D environment shell `.glb` | None (ComfyUI built-in nodes) | **16 GB** | MIT (`microsoft/MoGe`) — Commercial-Safe |
+| `3D_TripoSplat_Image_to_Gaussian_Splat.json` | Single image → ComfyUI native `TripoSplat` → 3D Gaussian Splat `.ply`/`.spz` | None (ComfyUI built-in nodes) | **16 GB** | Check upstream `VAST-AI/TripoSplat` license |
+| `3D_SAM3DBody_Video_to_3D_Mocap.json` | Video/image → ComfyUI native `SAM 3D Body` → 3D pose, `.bvh` & skeletal `.glb` | None (ComfyUI built-in nodes) | **24 GB** | SAM License (`facebook/sam-3d-body`) |
 
 ## What We Built vs. Upstream Models & Code
 

@@ -329,8 +329,8 @@
         730.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 7,
@@ -339,7 +339,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## 3D Character Text-to-Animation (MoMask) & Auto-Rig (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 16 GB** for MoMask + Auto-Rig/Skin (`32 GB` if running Qwen-Image 2.1 T-pose generation in the same workflow; use `4-bit` on 24 GB Macs).\n- **License:** **100% Commercial-Safe** \u2014 MIT (`EricGuo5513/momask-codes` + Project Atlantis MPS/BVH/GLB port & original Laplacian heat-diffusion auto-rigger) + Apache-2.0 (Qwen-Image)."
+        "## 3D Character Text-to-Animation (MoMask) & Auto-Rig (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 16 GB** for MoMask + Auto-Rig/Skin (`32 GB` if running Qwen-Image 2.1 T-pose generation in the same workflow; use `4-bit` on 24 GB Macs).\n- **License:** **100% Commercial-Safe** \u2014 MIT (`EricGuo5513/momask-codes` + Project Atlantis MPS/BVH/GLB port & original Laplacian heat-diffusion auto-rigger) + Apache-2.0 (Qwen-Image).\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageGenerate` \u2014 optional if you swap in your own `Load3D` `.glb` mesh)."
       ]
     }
   ],

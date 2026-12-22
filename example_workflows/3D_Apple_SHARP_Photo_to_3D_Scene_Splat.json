@@ -121,8 +121,8 @@
         550.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 3,
@@ -131,7 +131,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## \u26a0\ufe0f NON-COMMERCIAL RESEARCH ONLY (Apple AMLR)\n\n- **License:** `apple/Sharp` weights are released by Apple under the **Apple Machine Learning Research Model License (non-commercial research & testing only)**. Do **not** use outputs in commercial products. For commercial 3D scenes, use `3D_MoGe_360_Panorama_to_World_Mesh.json` (MIT) or `3D_World_Video_to_3D_Environment_DA3.json` (Apache-2.0).\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB** (~1s on MPS).\n- **Credits:** Model & weights by `apple-aiml-research/ml-sharp`; ComfyUI MPS wrapper by Project Atlantis."
+        "## \u26a0\ufe0f NON-COMMERCIAL RESEARCH ONLY (Apple AMLR)\n\n- **License:** `apple/Sharp` weights are released by Apple under the **Apple Machine Learning Research Model License (non-commercial research & testing only)**. Do **not** use outputs in commercial products. For commercial 3D scenes, use `3D_MoGe_360_Panorama_to_World_Mesh.json` (MIT) or `3D_World_Video_to_3D_Environment_DA3.json` (Apache-2.0).\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB** (~1s on MPS).\n- **Credits:** Model & weights by `apple-aiml-research/ml-sharp`; ComfyUI MPS wrapper by Project Atlantis.\n- **Prerequisites:** Optional pip package `ml-sharp` (no other custom node packs required)."
       ]
     }
   ],

@@ -340,8 +340,8 @@
         810.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 6,
@@ -350,7 +350,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## Seamless MLX Tatami PBR & Displaced Terrain (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (Project Atlantis MLX port & terrain/PBR nodes) \u2014 Commercial-Safe."
+        "## Seamless MLX Tatami PBR & Displaced Terrain (.GLB)\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (Project Atlantis MLX port & terrain/PBR nodes) \u2014 Commercial-Safe.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageGenerate`), or swap it for `LoadImage`."
       ]
     }
   ],

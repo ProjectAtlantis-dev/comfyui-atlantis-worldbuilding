@@ -264,8 +264,8 @@
         800.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 6,
@@ -274,7 +274,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## \u26a0\ufe0f NON-COMMERCIAL RESEARCH ONLY (Apple AMLR)\n\n- **License:** `apple/FLiTo` weights are released by Apple under the **Apple Machine Learning Research Model License (non-commercial research & testing only)**. Do **not** use outputs in commercial products. For commercial 3D assets, use `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` (MIT) or `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json`.\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB** (`~5.8s` warm on M1 Ultra, pure MLX).\n- **Credits:** Model & weights by `apple-aiml-research/ml-flito`; pure-MLX re-implementation & ComfyUI node by Project Atlantis."
+        "## \u26a0\ufe0f NON-COMMERCIAL RESEARCH ONLY (Apple AMLR)\n\n- **License:** `apple/FLiTo` weights are released by Apple under the **Apple Machine Learning Research Model License (non-commercial research & testing only)**. Do **not** use outputs in commercial products. For commercial 3D assets, use `3D_TRELLIS2_Pixal3D_Image_to_PBR_GLB.json` (MIT) or `3D_MiniMax_H3_MLX_Image_to_Splat_and_GLB.json`.\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB** (`~5.8s` warm on M1 Ultra, pure MLX).\n- **Credits:** Model & weights by `apple-aiml-research/ml-flito`; pure-MLX re-implementation & ComfyUI node by Project Atlantis.\n- **Prerequisites:** Optional pip packages `ml-flito` + `plibs` (no other custom node packs required)."
       ]
     }
   ],

@@ -394,8 +394,8 @@
         580
       ],
       "size": [
-        640,
-        180
+        660,
+        240
       ],
       "flags": {},
       "order": 8,
@@ -404,7 +404,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## Brush Metal-Trained 3DGS Splat -> Turntable + Game-Ready .GLB\n\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB**.\n- **License:** Apache-2.0 (`ArthurBrussee/brush`) + MIT (`AtlantisLODAndCollision`) \u2014 Commercial-Safe.\n- **Steps:** Run `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`, select `3d/brush_splats/..._brush.ply` in **Load3D**, and queue."
+        "## Brush Metal-Trained 3DGS Splat -> Turntable + Game-Ready .GLB\n\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB**.\n- **License:** Apache-2.0 (`ArthurBrussee/brush`) + MIT (`AtlantisLODAndCollision`) \u2014 Commercial-Safe.\n- **Steps:** Run `./scripts/train_brush_splat.sh output/worldbuilding/brush_datasets/h3_orbit_00001`, select `3d/brush_splats/..._brush.ply` in **Load3D**, and queue.\n- **Prerequisites:** External **`ArthurBrussee/brush`** (`brush_app`) CLI to train the `.ply` first (no other custom node packs required)."
       ]
     }
   ],

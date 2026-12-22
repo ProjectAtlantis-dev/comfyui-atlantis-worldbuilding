@@ -470,8 +470,8 @@
         830.0
       ],
       "size": [
-        640,
-        210
+        660,
+        240
       ],
       "flags": {},
       "order": 8,
@@ -480,7 +480,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## 3D Terrain Erosion, Biomes & Unreal/Unity Export\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit` on `MLXComfyTatamiPBR`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (original Project Atlantis erosion/biome/terrain/LOD nodes) \u2014 Commercial-Safe."
+        "## 3D Terrain Erosion, Biomes & Unreal/Unity Export\n\n- **Hardware:** Apple Silicon (M1\u2013M5). **Min Unified RAM: 24 GB** (`16 GB` with `quantize=4-bit` on `MLXComfyTatamiPBR`).\n- **License:** Apache-2.0 (`Comfy-Org/Comfy-Tatami`) + MIT (original Project Atlantis erosion/biome/terrain/LOD nodes) \u2014 Commercial-Safe.\n- **Prerequisites:** Also install sibling pack **`ProjectAtlantis-dev/comfyui-mlx-vision`** (`MLXImageGenerate`), or swap it for `LoadImage`."
       ]
     }
   ],
