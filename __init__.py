@@ -1450,12 +1450,12 @@ class AtlantisVehicleAutoRig(IO.ComfyNode):
     def define_schema(cls):
         return IO.Schema(
             node_id="AtlantisVehicleAutoRig",
-            display_name="Atlantis 3D Vehicle Auto-Rig & Wheel Animator (GLB)",
+            display_name="Atlantis 3D Vehicle Auto-Rig & Animator (Cars, Tanks, Aircraft, Drones)",
             category="worldbuilding/atlantis",
             description=(
-                "Automatically isolates 2/4/6 wheels from a vehicle MESH, centers each wheel's local pivot at its exact axle, "
-                "builds a rigid hierarchical glTF 2.0 rig (Chassis -> Steer_FL/FR -> Wheel_*) with exact preserved world positions, "
-                "and optionally bakes a looping rolling-wheels + front-steering test animation."
+                "Automatically rigs wheeled vehicles (2/4/6-wheel), tracked tanks (Hull -> Track_L/R, Turret -> GunBarrel), "
+                "helicopters (MainRotor + TailRotor), prop aircraft/jets (Propeller + Wings + Tail), and quadcopter/VTOL drones "
+                "into a rigid hierarchical glTF 2.0 .glb with centered local pivots, preserved world positions, and optional test animation."
             ),
             inputs=[
                 IO.Mesh.Input("mesh", tooltip="Input vehicle MESH (from TRELLIS.2, SplatToMesh, or Load3D -> Get3DComponents)."),
@@ -1465,6 +1465,10 @@ class AtlantisVehicleAutoRig(IO.ComfyNode):
                         "4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
                         "6-Wheel Truck / APC (FL, FR, ML, MR, RL, RR)",
                         "2-Wheel Motorcycle / Bike (F, R)",
+                        "Tracked Vehicle / Tank (Hull -> Tracks, Turret -> GunBarrel)",
+                        "Helicopter / Rotorcraft (Fuselage -> MainRotor, TailRotor)",
+                        "Prop Aircraft / Jet (Fuselage -> Propeller, Wings, Tail)",
+                        "Quadcopter / VTOL Drone (Frame -> 4 Counter-Rotating Rotors)",
                     ],
                     default="4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
                 ),

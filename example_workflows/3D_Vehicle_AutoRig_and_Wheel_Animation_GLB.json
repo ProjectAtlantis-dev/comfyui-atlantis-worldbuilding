@@ -236,8 +236,8 @@
         580
       ],
       "size": [
-        700,
-        220
+        740,
+        240
       ],
       "flags": {},
       "order": 5,
@@ -246,7 +246,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "## 3D Vehicle Auto-Rig & Rigid Wheel Animator (.GLB)\n\n- **What it does:** Isolates 2/4/6 wheels from any car/truck/rover `.glb`, centers every wheel pivot on its exact axle, builds a rigid glTF 2.0 hierarchy (`Chassis -> Steer_FL/FR -> Wheel_*`) preserving exact world positions + UVs/textures, and bakes a 4s looping rolling + steering test animation.\n- **Engine Presets:** Blender, Unreal (`ChaosVehicle`), Unity (`WheelCollider`), Godot (`VehicleBody3D`).\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 8 GB** (~0.5s, pure NumPy/SciPy).\n- **License:** **100% Commercial-Safe** \u2014 MIT (original Project Atlantis code).\n- **Prerequisites:** None (this pack + ComfyUI built-ins)."
+        "## 3D Vehicle Auto-Rig & Rigid Animator (.GLB)\n\n- **Supported Vehicle Layouts:** `4-Wheel Car/Truck`, `6-Wheel APC`, `2-Wheel Motorcycle`, **`Tracked Tank` (`Hull -> Tracks, Turret -> GunBarrel`)**, **`Helicopter` (`MainRotor + TailRotor`)**, **`Prop Aircraft/Jet` (`Propeller + Wings + Tail`)**, and **`Quadcopter/VTOL` (`4 Counter-Rotating Rotors`)**.\n- **What it does:** Isolates moving parts with exact local pivot axes, builds a rigid glTF 2.0 hierarchy preserving world positions + UVs/textures, and optionally bakes a 4s looping test animation (wheel spin/steer, turret yaw/pitch, or rotor/propeller spin).\n- **Engine Presets:** Blender, Unreal (`ChaosVehicle`), Unity (`WheelCollider`), Godot (`VehicleBody3D`).\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 8 GB** (~0.05s, pure NumPy/SciPy).\n- **License:** **100% Commercial-Safe** \u2014 MIT (original Project Atlantis code).\n- **Prerequisites:** None (this pack + ComfyUI built-ins)."
       ]
     }
   ],

@@ -1050,6 +1050,33 @@ def autorig_vehicle_to_glb(
     y_norm = fc[:, 1] / height
     lat_abs = np.abs(fc[:, lat_idx]) / (0.5 * width)
     fwd_coord = (fc[:, fwd_idx] * fwd_sign) / (0.5 * length)  # -1 (rear) .. +1 (front)
+    left_sign = (1.0 if fwd_idx == 2 else -1.0) * fwd_sign
+
+    # Dispatch non-wheeled vehicle classes (Tracked/Tank, Helicopter, Prop Aircraft/Jet, Quadcopter/VTOL)
+    if any(k in vehicle_layout for k in ("Tracked", "Tank", "Helicopter", "Aircraft", "Jet", "Quadcopter", "VTOL")):
+        return _rig_specialized_vehicle(
+            mesh_data=mesh_data,
+            verts=verts,
+            faces=faces,
+            fc=fc,
+            y_norm=y_norm,
+            lat_abs=lat_abs,
+            fwd_coord=fwd_coord,
+            fwd_idx=fwd_idx,
+            fwd_sign=fwd_sign,
+            lat_idx=lat_idx,
+            left_sign=left_sign,
+            height=height,
+            length=length,
+            width=width,
+            vehicle_layout=vehicle_layout,
+            wheel_height_ratio=wheel_height_ratio,
+            wheel_lateral_ratio=wheel_lateral_ratio,
+            engine_convention=engine_convention,
+            bake_drive_animation=bake_drive_animation,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+        )
 
     is_2wheel = "2-Wheel" in vehicle_layout
     is_6wheel = "6-Wheel" in vehicle_layout
@@ -1297,6 +1324,288 @@ def autorig_vehicle_to_glb(
         "forward_axis": ("+" if fwd_sign > 0 else "-") + ("Z" if fwd_idx == 2 else "X"),
         "wheels_detected": len(wheel_groups),
         "drive_animation_baked": bool(bake_drive_animation),
+        "parts": manifest_parts,
+    }
+    return Types.File3D(BytesIO(glb_bytes), file_format="glb"), preview_mesh, saved_path, json.dumps(rig_info, indent=2)
+
+
+def _rig_specialized_vehicle(
+    *,
+    mesh_data: dict[str, Any],
+    verts: np.ndarray,
+    faces: np.ndarray,
+    fc: np.ndarray,
+    y_norm: np.ndarray,
+    lat_abs: np.ndarray,
+    fwd_coord: np.ndarray,
+    fwd_idx: int,
+    fwd_sign: float,
+    lat_idx: int,
+    left_sign: float,
+    height: float,
+    length: float,
+    width: float,
+    vehicle_layout: str,
+    wheel_height_ratio: float,
+    wheel_lateral_ratio: float,
+    engine_convention: str,
+    bake_drive_animation: bool,
+    save_glb: bool,
+    filename_prefix: str,
+) -> tuple[Types.File3D, Types.MESH, str, str]:
+    """Rigid hierarchical auto-rigger for Tracked/Tank, Helicopter, Prop Aircraft/Jet, and Quadcopter/VTOL vehicles."""
+    nf = int(faces.shape[0])
+    assigned = np.zeros(nf, dtype=bool)
+    n_kf = 49
+    times = np.linspace(0.0, 4.0, n_kf, dtype=np.float32)
+
+    fwd_axis = np.zeros(3, dtype=np.float32)
+    fwd_axis[fwd_idx] = fwd_sign
+    lat_axis = np.zeros(3, dtype=np.float32)
+    lat_axis[lat_idx] = 1.0 if (fwd_idx == 2 and fwd_sign > 0) or (fwd_idx == 0 and fwd_sign < 0) else -1.0
+    up_axis = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+
+    if "Unity" in engine_convention:
+        root_name = "VehicleRoot"
+    elif "Godot" in engine_convention:
+        root_name = "VehicleBody"
+    elif "Unreal" in engine_convention:
+        root_name = "Root"
+    else:
+        root_name = "Vehicle"
+
+    parts_spec: list[dict[str, Any]] = []
+    manifest_parts: list[dict[str, Any]] = []
+    anim_tracks: list[dict[str, Any]] = []
+    face_cols = np.full((nf, 3), [0.68, 0.70, 0.74], dtype=np.float32)
+
+    def _bbox(f_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        pv = verts[np.unique(faces[f_idx])]
+        return pv.min(axis=0).astype(np.float32), pv.max(axis=0).astype(np.float32)
+
+    if "Tracked" in vehicle_layout or "Tank" in vehicle_layout:
+        body_name = "Hull"
+        # 1. Left & Right tracks (lower lateral bands)
+        track_zone = (y_norm <= max(0.45, float(wheel_height_ratio))) & (lat_abs >= (1.0 - max(0.35, float(wheel_lateral_ratio))))
+        track_l = np.where(track_zone & (fc[:, lat_idx] * left_sign >= 0.0))[0]
+        track_r = np.where(track_zone & (fc[:, lat_idx] * left_sign < 0.0))[0]
+        assigned[track_l] = True
+        assigned[track_r] = True
+
+        # 2. Upper Turret + forward-protruding GunBarrel
+        turret_all = np.where((~assigned) & (y_norm >= 0.56))[0]
+        barrel_idx = np.zeros(0, dtype=np.int64)
+        turret_idx = turret_all
+        if len(turret_all) > 20:
+            # Gun barrel protrudes forward along +fwd with narrow lateral profile
+            turret_fwd_med = float(np.median(fwd_coord[turret_all]))
+            barrel_mask = (fwd_coord[turret_all] > max(turret_fwd_med + 0.28, 0.30)) & (lat_abs[turret_all] < 0.26)
+            if np.count_nonzero(barrel_mask) >= 12:
+                barrel_idx = turret_all[barrel_mask]
+                turret_idx = turret_all[~barrel_mask]
+        assigned[turret_idx] = True
+        assigned[barrel_idx] = True
+
+        hull_idx = np.where(~assigned)[0]
+        if len(hull_idx) == 0:
+            hull_idx = np.arange(nf, dtype=np.int64)
+
+        parts_spec.append(
+            {"name": body_name, "parent": root_name, "face_indices": hull_idx, "world_pivot": np.zeros(3, np.float32), "local_translation": np.zeros(3, np.float32)}
+        )
+        manifest_parts.append({"name": body_name, "role": "hull", "faces": int(len(hull_idx)), "pivot_xyz": [0.0, 0.0, 0.0]})
+
+        for t_name, t_idx, col in [("Track_L", track_l, [0.22, 0.80, 0.42]), ("Track_R", track_r, [0.22, 0.80, 0.42])]:
+            if len(t_idx) > 0:
+                lo, hi = _bbox(t_idx)
+                piv = 0.5 * (lo + hi)
+                parts_spec.append({"name": t_name, "parent": body_name, "face_indices": t_idx, "world_pivot": piv, "local_translation": piv})
+                manifest_parts.append({"name": t_name, "role": "track", "faces": int(len(t_idx)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+                face_cols[t_idx] = col
+
+        turret_pivot = np.zeros(3, dtype=np.float32)
+        if len(turret_idx) > 0:
+            t_lo, t_hi = _bbox(turret_idx)
+            turret_pivot = np.array([0.5 * (t_lo[0] + t_hi[0]), float(t_lo[1]), 0.5 * (t_lo[2] + t_hi[2])], dtype=np.float32)
+            parts_spec.append({"name": "Turret", "parent": body_name, "face_indices": turret_idx, "world_pivot": turret_pivot, "local_translation": turret_pivot})
+            manifest_parts.append({"name": "Turret", "role": "turret_yaw", "faces": int(len(turret_idx)), "pivot_xyz": [round(float(x), 4) for x in turret_pivot]})
+            face_cols[turret_idx] = [0.20, 0.62, 0.96]
+            if bake_drive_animation:
+                yaw_angles = np.sin(2.0 * np.pi * (times / 4.0)) * math.radians(35.0)
+                yaw_q = np.stack([Rotation.from_rotvec(up_axis * float(a)).as_quat() for a in yaw_angles], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": "Turret", "path": "rotation", "times": times, "values": yaw_q})
+
+        if len(barrel_idx) > 0:
+            b_lo, b_hi = _bbox(barrel_idx)
+            # Pivot at mantlet base (rear-most end of barrel along forward axis)
+            b_piv = 0.5 * (b_lo + b_hi)
+            b_piv[fwd_idx] = float(b_lo[fwd_idx]) if fwd_sign > 0 else float(b_hi[fwd_idx])
+            parent_b = "Turret" if len(turret_idx) > 0 else body_name
+            rel_b = b_piv - (turret_pivot if parent_b == "Turret" else np.zeros(3, np.float32))
+            parts_spec.append({"name": "GunBarrel", "parent": parent_b, "face_indices": barrel_idx, "world_pivot": b_piv, "local_translation": rel_b})
+            manifest_parts.append({"name": "GunBarrel", "role": "barrel_pitch", "faces": int(len(barrel_idx)), "pivot_xyz": [round(float(x), 4) for x in b_piv]})
+            face_cols[barrel_idx] = [0.95, 0.55, 0.18]
+            if bake_drive_animation:
+                pitch_angles = (-np.sin(2.0 * np.pi * (times / 4.0)) * 0.5 - 0.2) * math.radians(16.0)
+                pitch_q = np.stack([Rotation.from_rotvec(lat_axis * float(a)).as_quat() for a in pitch_angles], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": "GunBarrel", "path": "rotation", "times": times, "values": pitch_q})
+
+    elif "Helicopter" in vehicle_layout:
+        body_name = "Fuselage"
+        main_rotor = np.where(y_norm >= 0.78)[0]
+        assigned[main_rotor] = True
+        tail_rotor = np.where((~assigned) & (fwd_coord <= -0.72) & (y_norm >= 0.30))[0]
+        assigned[tail_rotor] = True
+        fuselage = np.where(~assigned)[0]
+        if len(fuselage) == 0:
+            fuselage = np.arange(nf, dtype=np.int64)
+
+        parts_spec.append({"name": body_name, "parent": root_name, "face_indices": fuselage, "world_pivot": np.zeros(3, np.float32), "local_translation": np.zeros(3, np.float32)})
+        manifest_parts.append({"name": body_name, "role": "fuselage", "faces": int(len(fuselage)), "pivot_xyz": [0.0, 0.0, 0.0]})
+
+        if len(main_rotor) > 0:
+            lo, hi = _bbox(main_rotor)
+            piv = np.array([0.5 * (lo[0] + hi[0]), float(lo[1]), 0.5 * (lo[2] + hi[2])], dtype=np.float32)
+            parts_spec.append({"name": "MainRotor", "parent": body_name, "face_indices": main_rotor, "world_pivot": piv, "local_translation": piv})
+            manifest_parts.append({"name": "MainRotor", "role": "main_rotor_spin", "faces": int(len(main_rotor)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+            face_cols[main_rotor] = [0.20, 0.62, 0.96]
+            if bake_drive_animation:
+                ang = (times / 4.0) * (12.0 * math.pi)
+                q = np.stack([Rotation.from_rotvec(up_axis * float(a)).as_quat() for a in ang], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": "MainRotor", "path": "rotation", "times": times, "values": q})
+
+        if len(tail_rotor) > 0:
+            lo, hi = _bbox(tail_rotor)
+            piv = 0.5 * (lo + hi)
+            parts_spec.append({"name": "TailRotor", "parent": body_name, "face_indices": tail_rotor, "world_pivot": piv, "local_translation": piv})
+            manifest_parts.append({"name": "TailRotor", "role": "tail_rotor_spin", "faces": int(len(tail_rotor)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+            face_cols[tail_rotor] = [0.95, 0.55, 0.18]
+            if bake_drive_animation:
+                ang = (times / 4.0) * (20.0 * math.pi)
+                q = np.stack([Rotation.from_rotvec(lat_axis * float(a)).as_quat() for a in ang], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": "TailRotor", "path": "rotation", "times": times, "values": q})
+
+        if bake_drive_animation:
+            bob = np.sin(2.0 * np.pi * (times / 4.0)) * (0.03 * height)
+            tr = np.zeros((n_kf, 3), dtype=np.float32)
+            tr[:, 1] = bob
+            anim_tracks.append({"node_name": body_name, "path": "translation", "times": times, "values": tr})
+
+    elif "Aircraft" in vehicle_layout or "Jet" in vehicle_layout:
+        body_name = "Fuselage"
+        prop_idx = np.where((fwd_coord >= 0.84) & (lat_abs <= 0.35))[0]
+        assigned[prop_idx] = True
+        tail_idx = np.where((~assigned) & (fwd_coord <= -0.68))[0]
+        assigned[tail_idx] = True
+        wing_zone = (~assigned) & (lat_abs >= 0.24)
+        wing_l = np.where(wing_zone & (fc[:, lat_idx] * left_sign >= 0.0))[0]
+        wing_r = np.where(wing_zone & (fc[:, lat_idx] * left_sign < 0.0))[0]
+        assigned[wing_l] = True
+        assigned[wing_r] = True
+        fuselage = np.where(~assigned)[0]
+        if len(fuselage) == 0:
+            fuselage = np.arange(nf, dtype=np.int64)
+
+        parts_spec.append({"name": body_name, "parent": root_name, "face_indices": fuselage, "world_pivot": np.zeros(3, np.float32), "local_translation": np.zeros(3, np.float32)})
+        manifest_parts.append({"name": body_name, "role": "fuselage", "faces": int(len(fuselage)), "pivot_xyz": [0.0, 0.0, 0.0]})
+
+        if len(prop_idx) > 0:
+            lo, hi = _bbox(prop_idx)
+            piv = 0.5 * (lo + hi)
+            parts_spec.append({"name": "Propeller", "parent": body_name, "face_indices": prop_idx, "world_pivot": piv, "local_translation": piv})
+            manifest_parts.append({"name": "Propeller", "role": "propeller_spin", "faces": int(len(prop_idx)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+            face_cols[prop_idx] = [0.95, 0.55, 0.18]
+            if bake_drive_animation:
+                ang = (times / 4.0) * (16.0 * math.pi)
+                q = np.stack([Rotation.from_rotvec(fwd_axis * float(a)).as_quat() for a in ang], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": "Propeller", "path": "rotation", "times": times, "values": q})
+
+        for p_name, p_idx, role, col in [
+            ("Wing_L", wing_l, "wing_left", [0.20, 0.62, 0.96]),
+            ("Wing_R", wing_r, "wing_right", [0.20, 0.62, 0.96]),
+            ("Tail", tail_idx, "tail", [0.22, 0.80, 0.42]),
+        ]:
+            if len(p_idx) > 0:
+                lo, hi = _bbox(p_idx)
+                piv = 0.5 * (lo + hi)
+                parts_spec.append({"name": p_name, "parent": body_name, "face_indices": p_idx, "world_pivot": piv, "local_translation": piv})
+                manifest_parts.append({"name": p_name, "role": role, "faces": int(len(p_idx)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+                face_cols[p_idx] = col
+
+        if bake_drive_animation:
+            roll = np.sin(2.0 * np.pi * (times / 4.0)) * math.radians(12.0)
+            q_roll = np.stack([Rotation.from_rotvec(fwd_axis * float(a)).as_quat() for a in roll], axis=0).astype(np.float32)
+            anim_tracks.append({"node_name": body_name, "path": "rotation", "times": times, "values": q_roll})
+
+    else:
+        # Quadcopter / VTOL Drone: Frame -> Rotor_FL, Rotor_FR, Rotor_RL, Rotor_RR (counter-rotating CW/CCW)
+        body_name = "Frame"
+        rotor_zone = (y_norm >= 0.52) & ((lat_abs >= 0.35) | (np.abs(fwd_coord) >= 0.35))
+        quads = [
+            ("Rotor_FL", (fc[:, lat_idx] * left_sign >= 0.0) & (fwd_coord >= 0.0), 1.0),
+            ("Rotor_FR", (fc[:, lat_idx] * left_sign < 0.0) & (fwd_coord >= 0.0), -1.0),
+            ("Rotor_RL", (fc[:, lat_idx] * left_sign >= 0.0) & (fwd_coord < 0.0), -1.0),
+            ("Rotor_RR", (fc[:, lat_idx] * left_sign < 0.0) & (fwd_coord < 0.0), 1.0),
+        ]
+        rotor_groups: list[tuple[str, np.ndarray, float]] = []
+        for r_name, q_mask, cw in quads:
+            r_idx = np.where(rotor_zone & q_mask)[0]
+            if len(r_idx) >= 8:
+                rotor_groups.append((r_name, r_idx, cw))
+                assigned[r_idx] = True
+
+        frame_idx = np.where(~assigned)[0]
+        if len(frame_idx) == 0:
+            frame_idx = np.arange(nf, dtype=np.int64)
+
+        parts_spec.append({"name": body_name, "parent": root_name, "face_indices": frame_idx, "world_pivot": np.zeros(3, np.float32), "local_translation": np.zeros(3, np.float32)})
+        manifest_parts.append({"name": body_name, "role": "frame", "faces": int(len(frame_idx)), "pivot_xyz": [0.0, 0.0, 0.0]})
+
+        for r_name, r_idx, cw in rotor_groups:
+            lo, hi = _bbox(r_idx)
+            piv = 0.5 * (lo + hi)
+            parts_spec.append({"name": r_name, "parent": body_name, "face_indices": r_idx, "world_pivot": piv, "local_translation": piv})
+            manifest_parts.append({"name": r_name, "role": "rotor_cw" if cw > 0 else "rotor_ccw", "faces": int(len(r_idx)), "pivot_xyz": [round(float(x), 4) for x in piv]})
+            face_cols[r_idx] = [0.20, 0.62, 0.96] if cw > 0 else [0.22, 0.80, 0.42]
+            if bake_drive_animation:
+                ang = (times / 4.0) * (16.0 * math.pi * cw)
+                q = np.stack([Rotation.from_rotvec(up_axis * float(a)).as_quat() for a in ang], axis=0).astype(np.float32)
+                anim_tracks.append({"node_name": r_name, "path": "rotation", "times": times, "values": q})
+
+        if bake_drive_animation:
+            bob = np.sin(2.0 * np.pi * (times / 4.0)) * (0.04 * height)
+            tr = np.zeros((n_kf, 3), dtype=np.float32)
+            tr[:, 1] = bob
+            anim_tracks.append({"node_name": body_name, "path": "translation", "times": times, "values": tr})
+
+    glb_bytes = _pack_multipart_glb(mesh_data, parts_spec, root_name=root_name, animations=anim_tracks if bake_drive_animation else None)
+
+    saved_path = ""
+    if save_glb:
+        out_dir = folder_paths.get_output_directory()
+        full_folder, base, counter, _, _ = folder_paths.get_save_image_path(filename_prefix, out_dir)
+        os.makedirs(full_folder, exist_ok=True)
+        saved_path = os.path.join(full_folder, f"{base}_{counter:05d}.glb")
+        with open(saved_path, "wb") as f:
+            f.write(glb_bytes)
+
+    v_prev = verts[faces.reshape(-1)].astype(np.float32)
+    n_prev = mesh_data["normals"][faces.reshape(-1)].astype(np.float32)
+    f_prev = np.arange(len(v_prev), dtype=np.int64).reshape(-1, 3)
+    c_prev = np.repeat(face_cols, 3, axis=0).astype(np.float32)
+    preview_mesh = Types.MESH(
+        torch.from_numpy(v_prev)[None],
+        torch.from_numpy(f_prev)[None],
+        normals=torch.from_numpy(n_prev)[None],
+        vertex_colors=torch.from_numpy(c_prev)[None],
+    )
+
+    rig_info = {
+        "root": root_name,
+        "layout": vehicle_layout,
+        "forward_axis": ("+" if fwd_sign > 0 else "-") + ("Z" if fwd_idx == 2 else "X"),
+        "parts_rigged": len(manifest_parts),
+        "animation_baked": bool(bake_drive_animation),
         "parts": manifest_parts,
     }
     return Types.File3D(BytesIO(glb_bytes), file_format="glb"), preview_mesh, saved_path, json.dumps(rig_info, indent=2)
