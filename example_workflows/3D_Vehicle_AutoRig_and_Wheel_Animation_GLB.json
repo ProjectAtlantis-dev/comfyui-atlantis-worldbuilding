@@ -1,0 +1,299 @@
+{
+  "id": "atlantis-3d-vehicle-autorig-animation",
+  "revision": 0,
+  "last_node_id": 6,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Load3D",
+      "pos": [
+        40,
+        100
+      ],
+      "size": [
+        380,
+        420
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "name": "mesh_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "normal",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "links": []
+        },
+        {
+          "name": "recording_video",
+          "type": "VIDEO",
+          "links": []
+        },
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "model_3d_info",
+          "type": "LOAD3D_MODEL_INFO",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Load3D"
+      },
+      "widgets_values": [
+        "none",
+        "",
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": 2,
+      "type": "Get3DComponents",
+      "pos": [
+        480,
+        220
+      ],
+      "size": [
+        260,
+        90
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Get3DComponents"
+      }
+    },
+    {
+      "id": 3,
+      "type": "AtlantisVehicleAutoRig",
+      "pos": [
+        800,
+        100
+      ],
+      "size": [
+        420,
+        310
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rigged_vehicle_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "color_preview_mesh",
+          "type": "MESH",
+          "links": [
+            4
+          ]
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "rig_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisVehicleAutoRig"
+      },
+      "widgets_values": [
+        "4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
+        "auto",
+        0.42,
+        0.38,
+        "Blender Clean Hierarchy (Vehicle -> Chassis -> Steer -> Wheel)",
+        true,
+        true,
+        "worldbuilding/vehicle_rigged"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "SaveGLB",
+      "pos": [
+        1280,
+        60
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 3
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/vehicle_rigged_preview",
+        ""
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SaveGLB",
+      "pos": [
+        1280,
+        430
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 4
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/vehicle_wheel_mask_preview",
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        580
+      ],
+      "size": [
+        700,
+        220
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 3D Vehicle Auto-Rig & Rigid Wheel Animator (.GLB)\n\n- **What it does:** Isolates 2/4/6 wheels from any car/truck/rover `.glb`, centers every wheel pivot on its exact axle, builds a rigid glTF 2.0 hierarchy (`Chassis -> Steer_FL/FR -> Wheel_*`) preserving exact world positions + UVs/textures, and bakes a 4s looping rolling + steering test animation.\n- **Engine Presets:** Blender, Unreal (`ChaosVehicle`), Unity (`WheelCollider`), Godot (`VehicleBody3D`).\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 8 GB** (~0.5s, pure NumPy/SciPy).\n- **License:** **100% Commercial-Safe** \u2014 MIT (original Project Atlantis code).\n- **Prerequisites:** None (this pack + ComfyUI built-ins)."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      6,
+      2,
+      0,
+      "FILE_3D_ANY"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "MESH"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      4,
+      3,
+      1,
+      5,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.7,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

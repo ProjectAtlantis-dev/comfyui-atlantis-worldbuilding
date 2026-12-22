@@ -20,6 +20,7 @@ from .character_rig_motion import (
     run_momask_text_to_motion,
 )
 from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
+from .mesh_parts_vehicle import autorig_vehicle_to_glb, segment_mesh_into_multipart_glb
 from .scene_tools import (
     _vertex_cluster_decimate,
     build_convex_collision_mesh,
@@ -1363,6 +1364,162 @@ class AtlantisMultiViewDA3ToSplat(IO.ComfyNode):
         return IO.NodeOutput(splat, ply_file, dataset_dir)
 
 
+class AtlantisMeshPartSegmenter(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisMeshPartSegmenter",
+            display_name="Atlantis 3D Mesh Auto-Part Segmenter (Multi-Node GLB)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Automatically segments any monolithic 3D MESH into separate selectable objects inside ONE assembled "
+                "glTF 2.0 .glb (preserving exact world positions, UVs, and textures like Blender Outliner objects), "
+                "using Geometric creases, SAM 2.1 multi-view semantic AI (MPS, Apache-2.0), or Hybrid mode + optional local Qwen3-VL auto-naming."
+            ),
+            inputs=[
+                IO.Mesh.Input("mesh", tooltip="Input 3D MESH (from TRELLIS.2, SplatToMesh, or Load3D -> Get3DComponents)."),
+                IO.Combo.Input(
+                    "mode",
+                    options=[
+                        "Hybrid (SAM2 Semantic + Geometric Creases)",
+                        "SAM2 Multi-View Semantic AI (MPS, Apache-2.0)",
+                        "Geometric (Fast — Shells + Sharp Creases + Spectral)",
+                    ],
+                    default="Hybrid (SAM2 Semantic + Geometric Creases)",
+                ),
+                IO.Int.Input("target_parts", default=8, min=2, max=32, step=1),
+                IO.Int.Input("num_views", default=8, min=4, max=12, step=2, tooltip="Multi-view renders used by SAM 2.1."),
+                IO.Float.Input("crease_angle_deg", default=35.0, min=10.0, max=85.0, step=5.0),
+                IO.Int.Input("min_part_faces", default=60, min=4, max=5000, step=10),
+                IO.Combo.Input(
+                    "pivot_mode",
+                    options=[
+                        "Part Center (local origin centered, exact world translation)",
+                        "Part Bottom Center (resting base pivot)",
+                        "World Origin (0,0,0 pivot)",
+                    ],
+                    default="Part Center (local origin centered, exact world translation)",
+                ),
+                IO.Boolean.Input("auto_name_with_qwen_vl", default=False, tooltip="Use local Qwen3-VL-8B-4bit (mlx-vlm) to auto-name segmented parts."),
+                IO.Boolean.Input("save_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/segmented_parts"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.File3DGLB.Output(display_name="segmented_glb"),
+                IO.Mesh.Output(display_name="color_preview_mesh"),
+                IO.String.Output(display_name="glb_path"),
+                IO.String.Output(display_name="parts_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        mesh: Types.MESH,
+        mode: str,
+        target_parts: int,
+        num_views: int,
+        crease_angle_deg: float,
+        min_part_faces: int,
+        pivot_mode: str,
+        auto_name_with_qwen_vl: bool,
+        save_glb: bool,
+        filename_prefix: str,
+        unload_after: bool,
+    ) -> IO.NodeOutput:
+        f3d, preview_mesh, glb_path, parts_json = segment_mesh_into_multipart_glb(
+            mesh=mesh,
+            mode=mode,
+            target_parts=target_parts,
+            num_views=num_views,
+            crease_angle_deg=crease_angle_deg,
+            min_part_faces=min_part_faces,
+            pivot_mode=pivot_mode,
+            auto_name_with_qwen_vl=auto_name_with_qwen_vl,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(f3d, preview_mesh, glb_path, parts_json)
+
+
+class AtlantisVehicleAutoRig(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisVehicleAutoRig",
+            display_name="Atlantis 3D Vehicle Auto-Rig & Wheel Animator (GLB)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Automatically isolates 2/4/6 wheels from a vehicle MESH, centers each wheel's local pivot at its exact axle, "
+                "builds a rigid hierarchical glTF 2.0 rig (Chassis -> Steer_FL/FR -> Wheel_*) with exact preserved world positions, "
+                "and optionally bakes a looping rolling-wheels + front-steering test animation."
+            ),
+            inputs=[
+                IO.Mesh.Input("mesh", tooltip="Input vehicle MESH (from TRELLIS.2, SplatToMesh, or Load3D -> Get3DComponents)."),
+                IO.Combo.Input(
+                    "vehicle_layout",
+                    options=[
+                        "4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
+                        "6-Wheel Truck / APC (FL, FR, ML, MR, RL, RR)",
+                        "2-Wheel Motorcycle / Bike (F, R)",
+                    ],
+                    default="4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
+                ),
+                IO.Combo.Input("forward_axis", options=["auto", "+Z", "-Z", "+X", "-X"], default="auto"),
+                IO.Float.Input("wheel_height_ratio", default=0.42, min=0.15, max=0.65, step=0.02, tooltip="Max normalized vehicle height scanned for wheel centers."),
+                IO.Float.Input("wheel_lateral_ratio", default=0.38, min=0.15, max=0.55, step=0.02, tooltip="Outer lateral fraction on left/right sides scanned for wheels."),
+                IO.Combo.Input(
+                    "engine_convention",
+                    options=[
+                        "Blender Clean Hierarchy (Vehicle -> Chassis -> Steer -> Wheel)",
+                        "Unreal Engine (ChaosVehicle: Root -> Chassis -> Wheel_*)",
+                        "Unity (WheelCollider: VehicleRoot -> Body -> Wheel_*)",
+                        "Godot (VehicleBody3D: VehicleBody -> Chassis -> Wheel_*)",
+                    ],
+                    default="Blender Clean Hierarchy (Vehicle -> Chassis -> Steer -> Wheel)",
+                ),
+                IO.Boolean.Input("bake_drive_animation", default=True, tooltip="Bake a 4s looping test animation (rolling wheels + steering + suspension bob)."),
+                IO.Boolean.Input("save_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/vehicle_rigged"),
+            ],
+            outputs=[
+                IO.File3DGLB.Output(display_name="rigged_vehicle_glb"),
+                IO.Mesh.Output(display_name="color_preview_mesh"),
+                IO.String.Output(display_name="glb_path"),
+                IO.String.Output(display_name="rig_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        mesh: Types.MESH,
+        vehicle_layout: str,
+        forward_axis: str,
+        wheel_height_ratio: float,
+        wheel_lateral_ratio: float,
+        engine_convention: str,
+        bake_drive_animation: bool,
+        save_glb: bool,
+        filename_prefix: str,
+    ) -> IO.NodeOutput:
+        f3d, preview_mesh, glb_path, rig_json = autorig_vehicle_to_glb(
+            mesh=mesh,
+            vehicle_layout=vehicle_layout,
+            forward_axis=forward_axis,
+            wheel_height_ratio=wheel_height_ratio,
+            wheel_lateral_ratio=wheel_lateral_ratio,
+            engine_convention=engine_convention,
+            bake_drive_animation=bake_drive_animation,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+        )
+        return IO.NodeOutput(f3d, preview_mesh, glb_path, rig_json)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1385,6 +1542,8 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisAutoRigAndSkin,
             AtlantisOrbitSubjectPrep,
             AtlantisMultiViewDA3ToSplat,
+            AtlantisMeshPartSegmenter,
+            AtlantisVehicleAutoRig,
         ]
 
 

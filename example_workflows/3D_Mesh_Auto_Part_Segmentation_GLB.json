@@ -1,0 +1,301 @@
+{
+  "id": "atlantis-3d-mesh-auto-part-segmentation",
+  "revision": 0,
+  "last_node_id": 6,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Load3D",
+      "pos": [
+        40,
+        100
+      ],
+      "size": [
+        380,
+        420
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "name": "mesh_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "normal",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "links": []
+        },
+        {
+          "name": "recording_video",
+          "type": "VIDEO",
+          "links": []
+        },
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "model_3d_info",
+          "type": "LOAD3D_MODEL_INFO",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Load3D"
+      },
+      "widgets_values": [
+        "none",
+        "",
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": 2,
+      "type": "Get3DComponents",
+      "pos": [
+        480,
+        220
+      ],
+      "size": [
+        260,
+        90
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Get3DComponents"
+      }
+    },
+    {
+      "id": 3,
+      "type": "AtlantisMeshPartSegmenter",
+      "pos": [
+        800,
+        100
+      ],
+      "size": [
+        420,
+        340
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "segmented_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "color_preview_mesh",
+          "type": "MESH",
+          "links": [
+            4
+          ]
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "parts_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisMeshPartSegmenter"
+      },
+      "widgets_values": [
+        "Hybrid (SAM2 Semantic + Geometric Creases)",
+        8,
+        8,
+        35.0,
+        60,
+        "Part Center (local origin centered, exact world translation)",
+        false,
+        true,
+        "worldbuilding/segmented_parts",
+        true
+      ]
+    },
+    {
+      "id": 4,
+      "type": "SaveGLB",
+      "pos": [
+        1280,
+        60
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 3
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/segmented_multipart",
+        ""
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SaveGLB",
+      "pos": [
+        1280,
+        430
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 4
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/segmented_color_preview",
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        580
+      ],
+      "size": [
+        700,
+        230
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## Automatic 3D Mesh Part Segmentation -> Multi-Node Assembled .GLB\n\n- **What it does:** Splits any monolithic `.glb` (from TRELLIS.2, H3-to-Splat, or disk) into separate selectable Blender/Unreal/Unity/Godot objects inside **ONE `.glb`** \u2014 every part has its own centered local pivot and exact preserved world location + original UVs & PBR textures.\n- **Modes:** `Hybrid` (SAM 2.1 semantic + sharp creases), `SAM2 Multi-View` (Apple Silicon MPS), or `Geometric` (~1\u20132s, zero AI model). Enable `auto_name_with_qwen_vl` to name parts with local Qwen3-VL.\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB** (`24 GB` with Qwen3-VL auto-naming).\n- **License:** **100% Commercial-Safe** \u2014 Apache-2.0 (`facebook/sam2.1-hiera-small`, `Qwen3-VL`) + MIT (original Project Atlantis code).\n- **Prerequisites:** None (this pack + ComfyUI built-ins; optional `mlx-vlm` if enabling Qwen3-VL auto-naming)."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      6,
+      2,
+      0,
+      "FILE_3D_ANY"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "MESH"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      4,
+      3,
+      1,
+      5,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.7,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}
