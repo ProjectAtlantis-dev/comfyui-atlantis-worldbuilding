@@ -3,5 +3,7 @@ numpy
 Pillow
 scipy
 scikit-learn
+scikit-image
+trimesh
 plyfile
 pygltflib

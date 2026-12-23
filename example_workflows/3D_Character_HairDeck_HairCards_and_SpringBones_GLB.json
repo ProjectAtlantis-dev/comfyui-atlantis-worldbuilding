@@ -1,0 +1,343 @@
+{
+  "id": "atlantis-character-hairdeck-mps",
+  "revision": 0,
+  "last_node_id": 7,
+  "last_link_id": 6,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        320,
+        320
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            2,
+            3
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadBackgroundRemovalModel",
+      "pos": [
+        40,
+        450
+      ],
+      "size": [
+        320,
+        90
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "bg_model",
+          "type": "BACKGROUND_REMOVAL",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadBackgroundRemovalModel"
+      },
+      "widgets_values": [
+        "birefnet.safetensors"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "RemoveBackground",
+      "pos": [
+        410,
+        220
+      ],
+      "size": [
+        260,
+        90
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "bg_removal_model",
+          "type": "BACKGROUND_REMOVAL",
+          "link": 1
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RemoveBackground"
+      }
+    },
+    {
+      "id": 4,
+      "type": "AtlantisHairDeck3D",
+      "pos": [
+        730,
+        80
+      ],
+      "size": [
+        420,
+        460
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "name": "foreground_mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": 4
+        },
+        {
+          "name": "character_mesh",
+          "type": "MESH",
+          "shape": 7,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hair_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "hair_mesh",
+          "type": "MESH",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "chains_json",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "card_count",
+          "type": "INT",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisHairDeck3D"
+      },
+      "widgets_values": [
+        40,
+        2.0,
+        0,
+        "fixed",
+        1.0,
+        true,
+        true,
+        true,
+        false,
+        1.0,
+        0.0,
+        true,
+        "worldbuilding/hairdeck_hair",
+        true
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SaveGLB",
+      "pos": [
+        1220,
+        40
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 5
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/hairdeck_hair_glb",
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "SaveGLB",
+      "pos": [
+        1220,
+        410
+      ],
+      "size": [
+        380,
+        320
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 6
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/hairdeck_cards_only",
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        590
+      ],
+      "size": [
+        740,
+        240
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## HairDeck: Game-Ready 3D Hair Cards & Spring-Bone Physics (.GLB)\n\n- **What it does:** Generates UV-mapped, 16-bin colored **3D hair cards** (`ImgSetDiT` + `CardVAE` + `ColorDiT`) plus rigged **spring-bone physics chains** (`ChainDiT`) from a single character portrait on Apple Silicon MPS.\n- **Attach to your Character:** Optionally wire any T-pose/A-pose character `MESH` (from `Load3D -> Get3DComponents` or `TRELLIS.2`) into `character_mesh` to automatically fit & snap the hair cards onto your character's head inside one multi-node `.glb`.\n- **Tip:** Set `head_crop_top_fraction = 0.4` if feeding a full-body render; leave `1.0` for a head/bust portrait.\n- **Hardware:** Apple Silicon (M1\u2013M5), **Min Unified RAM: 16 GB**.\n- **License:** **Commercial-Safe** \u2014 Apache-2.0 (`hyz317/HairDeck` code & checkpoints) + DINOv3 License (`facebook/dinov3-vitl16-pretrain-lvd1689m`).\n- **Prerequisites:** None (this pack + ComfyUI built-ins; requires `dinov3_vitl16/model.safetensors` under `models/worldbuilding/hairdeck/`)."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "BACKGROUND_REMOVAL"
+    ],
+    [
+      2,
+      1,
+      0,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      3,
+      1,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      3,
+      0,
+      4,
+      1,
+      "MASK"
+    ],
+    [
+      5,
+      4,
+      0,
+      5,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      6,
+      4,
+      1,
+      6,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.7,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

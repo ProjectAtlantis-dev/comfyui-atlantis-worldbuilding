@@ -20,6 +20,7 @@ from .character_rig_motion import (
     run_momask_text_to_motion,
 )
 from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
+from .hairdeck_mps import run_hairdeck_image_to_hair_glb
 from .mesh_parts_vehicle import autorig_vehicle_to_glb, segment_mesh_into_multipart_glb
 from .scene_tools import (
     _vertex_cluster_decimate,
@@ -1524,6 +1525,87 @@ class AtlantisVehicleAutoRig(IO.ComfyNode):
         return IO.NodeOutput(f3d, preview_mesh, glb_path, rig_json)
 
 
+class AtlantisHairDeck3D(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisHairDeck3D",
+            display_name="HairDeck 3D Hair Cards & Spring Bones (Apache-2.0, MPS)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MPS ComfyUI port of HairDeck (hyz317/HairDeck, Apache-2.0): generates game-ready "
+                "UV-mapped 3D hair cards, 16-bin per-card colors (ColorDiT), and rigged spring-bone physics chains "
+                "(ChainDiT) from a single character portrait, with optional automatic skull fitting onto a character MESH."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Character portrait or full-body render."),
+                IO.Mask.Input("foreground_mask", optional=True, tooltip="Optional foreground mask from RemoveBackground (BiRefNet)."),
+                IO.Mesh.Input("character_mesh", optional=True, tooltip="Optional T-pose/A-pose character MESH to snap hair cards directly onto the head."),
+                IO.Int.Input("steps", default=40, min=10, max=100, step=5),
+                IO.Float.Input("cfg_scale", default=2.0, min=1.0, max=5.0, step=0.25),
+                IO.Int.Input("seed", default=0, min=0, max=0xFFFFFFFF),
+                IO.Float.Input("head_crop_top_fraction", default=1.0, min=0.25, max=1.0, step=0.05, tooltip="1.0 = already head/bust portrait; use 0.35–0.45 if passing a full-body character render."),
+                IO.Boolean.Input("predict_colors", default=True, tooltip="Run ColorDiT to predict 16 CIELAB->sRGB colors along each hair card."),
+                IO.Boolean.Input("predict_spring_bones", default=True, tooltip="Run ChainDiT to predict rigged spring-bone physics chains."),
+                IO.Boolean.Input("include_head_proxy", default=True, tooltip="Include canonical skull proxy when character_mesh is not connected."),
+                IO.Boolean.Input("include_spring_tubes_in_glb", default=False, tooltip="Visualize spring-bone chains as orange tubes inside the exported .glb."),
+                IO.Float.Input("hair_scale_mult", default=1.0, min=0.5, max=2.0, step=0.05, tooltip="Fine-tune hair scale when snapping onto character_mesh."),
+                IO.Float.Input("hair_y_offset", default=0.0, min=-0.5, max=0.5, step=0.02, tooltip="Vertical head-fit nudge (fraction of head height) when snapping onto character_mesh."),
+                IO.Boolean.Input("save_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/hairdeck_hair"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.File3DGLB.Output(display_name="hair_glb"),
+                IO.Mesh.Output(display_name="hair_mesh"),
+                IO.String.Output(display_name="glb_path"),
+                IO.String.Output(display_name="chains_json"),
+                IO.Int.Output(display_name="card_count"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        steps: int,
+        cfg_scale: float,
+        seed: int,
+        head_crop_top_fraction: float,
+        predict_colors: bool,
+        predict_spring_bones: bool,
+        include_head_proxy: bool,
+        include_spring_tubes_in_glb: bool,
+        hair_scale_mult: float,
+        hair_y_offset: float,
+        save_glb: bool,
+        filename_prefix: str,
+        unload_after: bool,
+        foreground_mask: torch.Tensor | None = None,
+        character_mesh: Types.MESH | None = None,
+    ) -> IO.NodeOutput:
+        f3d, hair_mesh, glb_path, chains_json, card_count = run_hairdeck_image_to_hair_glb(
+            image=image,
+            foreground_mask=foreground_mask,
+            character_mesh=character_mesh,
+            steps=steps,
+            cfg_scale=cfg_scale,
+            seed=seed,
+            head_crop_top_fraction=head_crop_top_fraction,
+            predict_colors=predict_colors,
+            predict_spring_bones=predict_spring_bones,
+            include_head_proxy=include_head_proxy,
+            include_spring_tubes_in_glb=include_spring_tubes_in_glb,
+            hair_scale_mult=hair_scale_mult,
+            hair_y_offset=hair_y_offset,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+            cache=_MODEL_CACHE,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(f3d, hair_mesh, glb_path, chains_json, card_count)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1548,6 +1630,7 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisMultiViewDA3ToSplat,
             AtlantisMeshPartSegmenter,
             AtlantisVehicleAutoRig,
+            AtlantisHairDeck3D,
         ]
 
 
