@@ -970,18 +970,30 @@ def run_splat_defect_surgery_mlx(
 # Stage 06 Part B: Frozen-Geometry MLX Differentiable SH2 Refinement
 # ---------------------------------------------------------------------------
 
-def _box_blur_5x5_mx(x: mx.array) -> mx.array:
-    """Fast separable 5x5 average filter on (H, W, 3) float32 MLX image for SSIM."""
-    # Pad replicate by 2 on H and W
-    top = mx.repeat(x[:1, :, :], 2, axis=0)
-    bot = mx.repeat(x[-1:, :, :], 2, axis=0)
-    xh = mx.concatenate([top, x, bot], axis=0)
-    vh = (xh[:-4] + xh[1:-3] + xh[2:-2] + xh[3:-1] + xh[4:]) * 0.2
+def _gaussian_blur_11x11_mx(x: mx.array, sigma: float = 1.5) -> mx.array:
+    """Exact separable 11x11 Gaussian blur (sigma=1.5) on (H, W, 3) float32 MLX image for standard 3DGS SSIM."""
+    offs = np.arange(-5, 6, dtype=np.float32)
+    w_np = np.exp(-0.5 * (offs / float(sigma)) ** 2)
+    w_np /= float(w_np.sum())
 
-    left = mx.repeat(vh[:, :1, :], 2, axis=1)
-    right = mx.repeat(vh[:, -1:, :], 2, axis=1)
+    # Vertical pass (replicate pad 5)
+    top = mx.repeat(x[:1, :, :], 5, axis=0)
+    bot = mx.repeat(x[-1:, :, :], 5, axis=0)
+    xh = mx.concatenate([top, x, bot], axis=0)
+    h = int(x.shape[0])
+    vh = xh[0:h] * float(w_np[0])
+    for k in range(1, 11):
+        vh = vh + xh[k : k + h] * float(w_np[k])
+
+    # Horizontal pass (replicate pad 5)
+    left = mx.repeat(vh[:, :1, :], 5, axis=1)
+    right = mx.repeat(vh[:, -1:, :], 5, axis=1)
     xw = mx.concatenate([left, vh, right], axis=1)
-    return (xw[:, :-4] + xw[:, 1:-3] + xw[:, 2:-2] + xw[:, 3:-1] + xw[:, 4:]) * 0.2
+    w = int(x.shape[1])
+    out = xw[:, 0:w] * float(w_np[0])
+    for k in range(1, 11):
+        out = out + xw[:, k : k + w] * float(w_np[k])
+    return out
 
 
 def _pixel_loss_and_grad_mx(
@@ -990,7 +1002,7 @@ def _pixel_loss_and_grad_mx(
     weight_mask: mx.array,
     ssim_weight: float,
 ) -> tuple[mx.array, mx.array]:
-    """Compute scalar (1 - w)*L1 + w*DSSIM loss and exact pixel gradient dL/d(pred) via mx.value_and_grad."""
+    """Compute scalar (1 - w)*L1 + w*DSSIM (11x11 Gaussian) loss and exact pixel gradient via mx.value_and_grad."""
     c1 = 0.01 * 0.01
     c2 = 0.03 * 0.03
     w_sum = mx.maximum(mx.sum(weight_mask), mx.array(1e-6, dtype=mx.float32))
@@ -1000,11 +1012,11 @@ def _pixel_loss_and_grad_mx(
         l1 = mx.sum(mx.abs(img - target) * w3) / (w_sum * 3.0)
         if ssim_weight <= 0.0:
             return l1
-        mu_x = _box_blur_5x5_mx(img)
-        mu_y = _box_blur_5x5_mx(target)
-        sig_x = mx.maximum(_box_blur_5x5_mx(img * img) - mu_x * mu_x, 0.0)
-        sig_y = mx.maximum(_box_blur_5x5_mx(target * target) - mu_y * mu_y, 0.0)
-        sig_xy = _box_blur_5x5_mx(img * target) - mu_x * mu_y
+        mu_x = _gaussian_blur_11x11_mx(img)
+        mu_y = _gaussian_blur_11x11_mx(target)
+        sig_x = mx.maximum(_gaussian_blur_11x11_mx(img * img) - mu_x * mu_x, 0.0)
+        sig_y = mx.maximum(_gaussian_blur_11x11_mx(target * target) - mu_y * mu_y, 0.0)
+        sig_xy = _gaussian_blur_11x11_mx(img * target) - mu_x * mu_y
         ssim_map = ((2.0 * mu_x * mu_y + c1) * (2.0 * sig_xy + c2)) / (
             (mu_x * mu_x + mu_y * mu_y + c1) * (sig_x + sig_y + c2)
         )
@@ -1397,3 +1409,276 @@ def run_splat_qa_sweep_mlx(
         "elapsed_seconds": round(time.perf_counter() - t0, 3),
     }
     return sweep_t, sheet_t, json.dumps(report, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# Stage 05: Full Unfrozen 3DGS / 2DGS / MCMC Training via amirhossein-razlighi/mlx3D (MIT)
+# ---------------------------------------------------------------------------
+
+MLX3D_TRAIN_METHODS = ["vanilla", "2dgs", "mcmc"]
+
+
+def _load_colmap_points3d_txt(dataset_dir: str) -> tuple[np.ndarray, np.ndarray]:
+    """Read initial 3D points + RGB from COLMAP sparse/0/points3D.txt."""
+    pt_path = os.path.join(dataset_dir, "sparse", "0", "points3D.txt")
+    if not os.path.isfile(pt_path):
+        raise FileNotFoundError(f"COLMAP points3D.txt not found at {pt_path}")
+    xyzs: list[tuple[float, float, float]] = []
+    rgbs: list[tuple[float, float, float]] = []
+    with open(pt_path, "r", encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            parts = s.split()
+            if len(parts) < 7:
+                continue
+            xyzs.append((float(parts[1]), float(parts[2]), float(parts[3])))
+            rgbs.append((float(parts[4]) / 255.0, float(parts[5]) / 255.0, float(parts[6]) / 255.0))
+    if not xyzs:
+        raise ValueError(f"No 3D points found in {pt_path}")
+    return np.asarray(xyzs, dtype=np.float32), np.asarray(rgbs, dtype=np.float32)
+
+
+def run_mlx3d_splat_train(
+    *,
+    colmap_dataset_dir: str = "",
+    init_splat: Optional[Types.SPLAT] = None,
+    target_images: Optional[torch.Tensor] = None,
+    target_masks: Optional[torch.Tensor] = None,
+    camera_info: Optional[Any] = None,
+    method: str = "vanilla",
+    steps: int = 1500,
+    sh_degree: int = 3,
+    max_gaussians: int = 150000,
+    lambda_dssim: float = 0.2,
+    alpha_mode: str = "transparent",
+    lambda_alpha: float = 1.0,
+    random_background: bool = True,
+    appearance_compensation: bool = True,
+    antialias: bool = True,
+    densify_from: int = 200,
+    densify_until: int = 1200,
+    densify_every: int = 100,
+    max_views: int = 20,
+    max_resolution: int = 512,
+    orbit_pitch_deg: float = 0.0,
+    orbit_distance_mult: float = 1.0,
+    orbit_fov_deg: float = 35.0,
+    low_memory: bool = False,
+) -> tuple[Types.SPLAT, torch.Tensor, float, float, str]:
+    """Full unfrozen 3DGS / 2DGS / MCMC training on Apple Silicon Metal via amirhossein-razlighi/mlx3D (MIT)."""
+    try:
+        from mlx3d.cameras import Camera as MLX3DCamera
+        from mlx3d.splatting import GaussianModel, GaussianTrainer, TrainerConfig
+        from mlx3d.splatting.sh import num_sh_bases
+    except ImportError as exc:
+        raise ImportError(
+            "MLX3DSplatTrainer requires `mlx3d` (MIT, amirhossein-razlighi/mlx3D). "
+            "Install with: pip install mlx3d"
+        ) from exc
+
+    t0 = time.perf_counter()
+    resolved_dir = _resolve_safe_dataset_dir(colmap_dataset_dir) if (colmap_dataset_dir or "").strip() else ""
+
+    cams: list[CameraSpec] = []
+    targets_np: list[np.ndarray] = []
+    alphas_np: list[np.ndarray] = []
+
+    if resolved_dir:
+        cams, targets_np, alphas_np = _load_colmap_dataset_views(
+            resolved_dir, max_views=int(max_views), max_resolution=int(max_resolution)
+        )
+    elif target_images is not None:
+        if init_splat is None:
+            raise ValueError("MLX3DSplatTrainer requires `init_splat` when training from `target_images` without `colmap_dataset_dir`.")
+        pos_ref, _, _, _, _ = _extract_splat_numpy(init_splat)
+        imgs_cpu = target_images[:, :, :, :3].detach().cpu().to(torch.float32).clamp(0.0, 1.0)
+        b = int(imgs_cpu.shape[0])
+        indices = np.linspace(0, b - 1, min(b, max(1, int(max_views))), dtype=np.int64)
+        cam_items = (camera_info if isinstance(camera_info, list) else [camera_info]) if camera_info is not None else None
+        for slot_i, b_idx in enumerate(indices):
+            fr = imgs_cpu[int(b_idx)].numpy()
+            ih, iw = fr.shape[:2]
+            long_side = max(iw, ih)
+            if max_resolution > 0 and long_side > max_resolution:
+                ds = float(max_resolution) / float(long_side)
+                nw, nh = max(32, int(round(iw * ds))), max(32, int(round(ih * ds)))
+                fr = np.asarray(
+                    Image.fromarray(np.clip(fr * 255.0, 0, 255).astype(np.uint8)).resize((nw, nh), Image.BILINEAR),
+                    dtype=np.float32,
+                ) / 255.0
+                iw, ih = nw, nh
+            if cam_items is not None:
+                c_dict = cam_items[min(slot_i, len(cam_items) - 1)]
+                cams.append(_camera_spec_from_camera_info(c_dict, width=iw, height=ih))
+            else:
+                yaw = 360.0 * float(slot_i) / max(len(indices), 1)
+                cams.append(
+                    _camera_spec_from_orbit(
+                        pos_ref, yaw_deg=yaw, pitch_deg=orbit_pitch_deg,
+                        distance_mult=orbit_distance_mult, fov_deg=orbit_fov_deg,
+                        width=iw, height=ih,
+                    )
+                )
+            targets_np.append(np.ascontiguousarray(fr, dtype=np.float32))
+            if target_masks is not None:
+                alphas_np.append(_resize_mask_np(target_masks, ih, iw, index=int(b_idx)))
+            else:
+                alphas_np.append(np.ones((ih, iw), dtype=np.float32))
+    else:
+        raise ValueError(
+            "MLX3DSplatTrainer requires either `colmap_dataset_dir` (from AtlantisMultiViewDA3ToSplat) "
+            "or `init_splat` + `target_images`."
+        )
+
+    num_views = len(cams)
+    target_sh_deg = max(0, min(3, int(sh_degree)))
+    k_target = num_sh_bases(target_sh_deg)
+
+    # Build initial GaussianModel from init_splat OR COLMAP points3D.txt
+    if init_splat is not None:
+        pos0, scl0, rot0, opa0, sh0 = _extract_splat_numpy(init_splat)
+        n0 = pos0.shape[0]
+        opa_clip = np.clip(opa0, 1e-5, 1.0 - 1e-5)
+        opa_logit = np.log(opa_clip / (1.0 - opa_clip)).astype(np.float32)
+        log_scl = np.log(np.maximum(scl0, 1e-6)).astype(np.float32)
+        sh_dc = sh0[:, :1, :].astype(np.float32)
+        sh_rest = np.zeros((n0, k_target - 1, 3), dtype=np.float32)
+        k_copy = min(sh0.shape[1] - 1, k_target - 1)
+        if k_copy > 0:
+            sh_rest[:, :k_copy, :] = sh0[:, 1 : 1 + k_copy, :]
+        model = GaussianModel(
+            {
+                "means": mx.array(pos0),
+                "scales": mx.array(log_scl),
+                "quats": mx.array(rot0),
+                "opacities": mx.array(opa_logit),
+                "sh_dc": mx.array(sh_dc),
+                "sh_rest": mx.array(sh_rest),
+            },
+            sh_degree=target_sh_deg,
+        )
+        model.active_sh_degree = min(target_sh_deg, max(0, int(round(math.sqrt(sh0.shape[1])) - 1)))
+    else:
+        pts_xyz, pts_rgb = _load_colmap_points3d_txt(resolved_dir)
+        model = GaussianModel.from_points(
+            mx.array(pts_xyz),
+            colors=mx.array(pts_rgb),
+            sh_degree=target_sh_deg,
+            initial_opacity=0.2,
+        )
+
+    # Compute scene extent from camera positions for proper positional LR scaling
+    cam_centers = np.stack([c.eye for c in cams], axis=0)
+    cam_dists = np.linalg.norm(cam_centers - cam_centers.mean(axis=0, keepdims=True), axis=-1)
+    scene_extent = max(float(np.max(cam_dists)) * 1.1, 1.0) if num_views > 1 else 2.0
+
+    # Convert CameraSpec -> mlx3d.cameras.Camera (both use exact OpenCV/COLMAP convention!)
+    mlx_cams: list[Any] = []
+    mlx_targets: list[mx.array] = []
+    mlx_masks: list[Optional[mx.array]] = []
+    has_non_trivial_alpha = False
+    for vi in range(num_views):
+        c = cams[vi]
+        t_vec = -(c.W_mat @ c.eye)
+        mlx_cams.append(
+            MLX3DCamera(
+                R=mx.array(c.W_mat),
+                t=mx.array(t_vec.astype(np.float32)),
+                fx=c.fx,
+                fy=c.fy,
+                cx=c.cx,
+                cy=c.cy,
+                width=c.width,
+                height=c.height,
+            )
+        )
+        mlx_targets.append(mx.array(targets_np[vi]))
+        a = alphas_np[vi]
+        if float(a.min()) < 0.99:
+            has_non_trivial_alpha = True
+            mlx_masks.append(mx.array(a))
+        else:
+            mlx_masks.append(None)
+
+    total_steps = max(20, int(steps))
+    sh_inc = max(100, total_steps // max(target_sh_deg + 1, 1))
+    cfg = TrainerConfig(
+        method=method if method in MLX3D_TRAIN_METHODS else "vanilla",
+        lr_means_max_steps=max(total_steps, 1000),
+        lambda_dssim=float(np.clip(lambda_dssim, 0.0, 0.8)),
+        antialias=bool(antialias),
+        alpha_mode=alpha_mode if alpha_mode in ("masked", "transparent") else "transparent",
+        lambda_alpha=float(lambda_alpha),
+        random_background=bool(random_background and has_non_trivial_alpha),
+        appearance=bool(appearance_compensation and num_views > 1),
+        densify_from=max(50, min(int(densify_from), total_steps)),
+        densify_until=max(0, min(int(densify_until), total_steps)),
+        densify_every=max(25, int(densify_every)),
+        opacity_reset_every=max(500, total_steps // 2),
+        sh_increase_every=sh_inc,
+        max_gaussians=int(max_gaussians) if max_gaussians > 0 else None,
+        low_memory=bool(low_memory),
+    )
+    trainer = GaussianTrainer(model, config=cfg, scene_extent=scene_extent, num_views=num_views)
+
+    # Measure initial view-0 render & PSNR
+    bg_zero = mx.zeros((3,), dtype=mx.float32)
+    r0 = model.render(mlx_cams[0], background=bg_zero, antialias=bool(antialias))
+    mx.synchronize()
+    before_np = np.clip(np.asarray(r0["image"], dtype=np.float32), 0.0, 1.0)
+    mask0_np = alphas_np[0]
+    tgt0_comp = targets_np[0] * mask0_np[:, :, None]
+    initial_psnr = _compute_psnr_np(before_np, tgt0_comp, np.ones_like(mask0_np))
+
+    # Full unfrozen MLX Metal training loop (moves means, scales, quats, opacities, SH + densifies!)
+    t_train = time.perf_counter()
+    rng = np.random.default_rng(42)
+    order = np.arange(num_views)
+    for step in range(total_steps):
+        if step % num_views == 0:
+            rng.shuffle(order)
+        vi = int(order[step % num_views])
+        trainer.step(
+            mlx_cams[vi],
+            mlx_targets[vi],
+            mask=mlx_masks[vi],
+            view_index=vi if cfg.appearance else None,
+        )
+    mx.synchronize()
+    train_seconds = time.perf_counter() - t_train
+
+    # Measure final view-0 render & PSNR
+    r1 = model.render(mlx_cams[0], background=bg_zero, antialias=bool(antialias))
+    mx.synchronize()
+    after_np = np.clip(np.asarray(r1["image"], dtype=np.float32), 0.0, 1.0)
+    final_psnr = _compute_psnr_np(after_np, tgt0_comp, np.ones_like(mask0_np))
+
+    triptych = np.concatenate([before_np, after_np, np.clip(tgt0_comp, 0.0, 1.0)], axis=1)
+    preview_t = torch.from_numpy(np.ascontiguousarray(triptych))[None]
+
+    # Convert trained mlx3d.GaussianModel back to ComfyUI Types.SPLAT
+    means_np = np.asarray(model.params["means"], dtype=np.float32)
+    scales_np = np.asarray(model.scales_act, dtype=np.float32)
+    quats_raw = np.asarray(model.params["quats"], dtype=np.float32)
+    quats_np = quats_raw / np.maximum(np.linalg.norm(quats_raw, axis=-1, keepdims=True), 1e-8)
+    opas_np = np.asarray(model.opacities_act, dtype=np.float32)
+    sh_np = np.asarray(model.sh, dtype=np.float32)
+
+    out_splat = _pack_splat_torch(means_np, scales_np, quats_np, opas_np, sh_np)
+    report = {
+        "backend": "mlx3d (amirhossein-razlighi/mlx3D, MIT)",
+        "method": cfg.method,
+        "views_used": int(num_views),
+        "steps": int(total_steps),
+        "final_gaussians": int(means_np.shape[0]),
+        "sh_degree": int(model.active_sh_degree),
+        "initial_psnr_db": round(initial_psnr, 2),
+        "final_psnr_db": round(final_psnr, 2),
+        "psnr_gain_db": round(final_psnr - initial_psnr, 2),
+        "train_seconds": round(train_seconds, 2),
+        "steps_per_sec": round(total_steps / max(train_seconds, 1e-4), 1),
+        "total_seconds": round(time.perf_counter() - t0, 2),
+    }
+    return out_splat, preview_t, initial_psnr, final_psnr, json.dumps(report, indent=2)

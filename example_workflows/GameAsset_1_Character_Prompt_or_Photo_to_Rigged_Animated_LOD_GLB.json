@@ -1,0 +1,628 @@
+{
+  "id": "atlantis-gameasset-1-character-rigged-animated-lod",
+  "revision": 0,
+  "last_node_id": 13,
+  "last_link_id": 13,
+  "nodes": [
+    {
+      "id": 13,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -250
+      ],
+      "size": [
+        1500,
+        260
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Game Asset Studio 1: Prompt OR Photo -> Rigged, Animated, Game-Ready Character (.glb + LODs + Collision)",
+      "properties": {},
+      "widgets_values": [
+        "## Prompt OR Photo -> Game-Ready Rigged & Animated Character (.glb + LOD0-2 + Collision)\n- **To use a TEXT PROMPT (default):** Edit the prompt in `MLXImageGenerate` (keep T-pose / A-pose on solid white background) + edit your animation prompt in `MoMask Text to 3D Animation`, then click **Run**.\n- **To use a PHOTO instead:** Load your character photo in `LoadImage` (bottom-left) and drag its `IMAGE` wire into `RemoveBackground` and `MLXSpatialSAM3DObjects`.\n- **Outputs (Engine-Ready):** Rigged & animated 22-bone Mixamo/HumanML3D `.glb` (`AtlantisAutoRigAndSkin`), seamless `.bvh` locomotion loop (`AtlantisBVHLoopAndClean`), plus `LOD0`/`LOD1`/`LOD2` + convex collision hull (`AtlantisLODAndCollision` \u2014 Unreal `UCX_` / Godot `-convcolonly` / Unity).\n- **Optional Hair Cards:** Connect `LoadImage`/`MLXImageGenerate` + `mesh` into `AtlantisHairDeck3D` (`HairDeck`, Apache-2.0) to snap UV-mapped hair cards & spring bones onto the character skull.\n- **Min Unified RAM:** **32 GB** (`24 GB` at 4-bit Qwen-Image; **16 GB** if starting from a photo).\n- **Prerequisites & Credits:** `comfyui-atlantis-worldbuilding` + `comfyui-mlx-vision` (`MLXImageGenerate` optional for prompt mode), `mlx-spatial` (`appautomaton/mlx-spatial`, MIT) + `models/worldbuilding/sam-3d-objects-mlx/`, `birefnet.safetensors`, `momask` (MIT).\n- **Licenses:** Qwen-Image (Apache-2.0), BiRefNet (MIT), SAM 3D Objects (SAM License), MoMask (MIT), Auto-Rigger & LOD/Collision (MIT)."
+      ]
+    },
+    {
+      "id": 1,
+      "type": "MLXImageGenerate",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        400,
+        340
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            1,
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXImageGenerate"
+      },
+      "widgets_values": [
+        "Qwen-Image 2.1 Turbo (MLX, 8 steps)",
+        "full body game-ready stylized sci-fi ranger character standing straight in symmetrical T-pose with arms outstretched horizontally, front orthographic view, clean matte PBR armor and boots, neutral diffused studio lighting on pure solid white background",
+        "",
+        1024,
+        1024,
+        0,
+        0.0,
+        42,
+        "fixed",
+        "8-bit (recommended)",
+        true
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        480
+      ],
+      "size": [
+        320,
+        310
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 4,
+      "title": "Optional: Load Character Photo (Un-bypass & wire to replace Prompt)",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "LoadBackgroundRemovalModel",
+      "pos": [
+        490,
+        80
+      ],
+      "size": [
+        300,
+        80
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "bg_model",
+          "type": "BACKGROUND_REMOVAL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadBackgroundRemovalModel"
+      },
+      "widgets_values": [
+        "birefnet.safetensors"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "RemoveBackground",
+      "pos": [
+        490,
+        210
+      ],
+      "size": [
+        260,
+        90
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "bg_removal_model",
+          "type": "BACKGROUND_REMOVAL",
+          "link": 2
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RemoveBackground"
+      }
+    },
+    {
+      "id": 5,
+      "type": "MLXSpatialSAM3DObjects",
+      "pos": [
+        820,
+        80
+      ],
+      "size": [
+        420,
+        380
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": []
+        },
+        {
+          "name": "ply_file",
+          "type": "FILE_3D_SPLAT_ANY",
+          "links": []
+        },
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            5,
+            10
+          ]
+        },
+        {
+          "name": "glb_file",
+          "type": "FILE_3D_GLB",
+          "links": []
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "trace_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXSpatialSAM3DObjects"
+      },
+      "widgets_values": [
+        "sam-3d-objects-mlx",
+        42,
+        25,
+        25,
+        "balanced",
+        true,
+        80000,
+        1024,
+        true,
+        "worldbuilding/game_character_base",
+        true
+      ]
+    },
+    {
+      "id": 6,
+      "type": "AtlantisTextToMotion",
+      "pos": [
+        490,
+        480
+      ],
+      "size": [
+        400,
+        310
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "bvh_text",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "bvh_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "animated_skeleton_glb",
+          "type": "FILE_3D_GLB",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisTextToMotion"
+      },
+      "widgets_values": [
+        "a person walks forward confidently at a steady pace",
+        4.0,
+        4.0,
+        10,
+        42,
+        "fixed",
+        true,
+        "worldbuilding/game_char_motion_raw",
+        true
+      ]
+    },
+    {
+      "id": 7,
+      "type": "AtlantisBVHLoopAndClean",
+      "pos": [
+        940,
+        480
+      ],
+      "size": [
+        340,
+        260
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "bvh_text",
+          "type": "STRING",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bvh_text",
+          "type": "STRING",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "bvh_path",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisBVHLoopAndClean"
+      },
+      "widgets_values": [
+        0,
+        0,
+        5,
+        true,
+        10,
+        true,
+        true,
+        "worldbuilding/game_char_motion_loop"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "AtlantisAutoRigAndSkin",
+      "pos": [
+        1340,
+        140
+      ],
+      "size": [
+        400,
+        220
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 5
+        },
+        {
+          "name": "bvh_text",
+          "type": "STRING",
+          "shape": 7,
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rigged_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "bone_count",
+          "type": "INT",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisAutoRigAndSkin"
+      },
+      "widgets_values": [
+        "Humanoid 22-Bone (Mixamo / HumanML3D)",
+        0.35,
+        true,
+        "worldbuilding/game_char_rigged_animated"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "Save3D",
+      "pos": [
+        1800,
+        140
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "title": "Save Rigged & Animated Character (.glb)",
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_GLB",
+          "link": 8
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "worldbuilding/game_char_rigged_animated",
+        ""
+      ]
+    },
+    {
+      "id": 10,
+      "type": "AtlantisLODAndCollision",
+      "pos": [
+        1340,
+        440
+      ],
+      "size": [
+        380,
+        230
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lod0_mesh",
+          "type": "MESH",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "lod1_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "lod2_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "collision_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "export_paths",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisLODAndCollision"
+      },
+      "widgets_values": [
+        0.4,
+        0.15,
+        "Unreal Engine (LOD0-2 + UCX_)",
+        true,
+        "worldbuilding/game_char_lod_pack"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "SaveGLB",
+      "pos": [
+        1800,
+        440
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "title": "Preview LOD0 Mesh (.glb)",
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 11
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/game_char_lod0",
+        ""
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      0,
+      "BACKGROUND_REMOVAL"
+    ],
+    [
+      3,
+      1,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      1,
+      "MASK"
+    ],
+    [
+      5,
+      5,
+      2,
+      8,
+      0,
+      "MESH"
+    ],
+    [
+      6,
+      6,
+      0,
+      7,
+      0,
+      "STRING"
+    ],
+    [
+      7,
+      7,
+      0,
+      8,
+      1,
+      "STRING"
+    ],
+    [
+      8,
+      8,
+      0,
+      9,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      10,
+      5,
+      2,
+      10,
+      0,
+      "MESH"
+    ],
+    [
+      11,
+      10,
+      0,
+      11,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.75,
+      "offset": [
+        40,
+        290
+      ]
+    }
+  },
+  "version": 0.4
+}

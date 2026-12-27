@@ -22,8 +22,11 @@ from .character_rig_motion import (
 from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
 from .hairdeck_mps import run_hairdeck_image_to_hair_glb
 from .mesh_parts_vehicle import autorig_vehicle_to_glb, segment_mesh_into_multipart_glb
+from .mlx_spatial_nodes import run_mlx_spatial_hyworld2, run_mlx_spatial_sam3d_objects
 from .splat_refine_mlx import (
+    MLX3D_TRAIN_METHODS,
     SURGERY_ACTIONS,
+    run_mlx3d_splat_train,
     run_splat_defect_surgery_mlx,
     run_splat_qa_sweep_mlx,
     run_splat_sh2_refine_mlx,
@@ -1841,6 +1844,232 @@ class AtlantisSplatQASweep(IO.ComfyNode):
         return IO.NodeOutput(sweep, sheet, report)
 
 
+class MLX3DSplatTrainer(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLX3DSplatTrainer",
+            display_name="MLX3D 3DGS Splat Trainer (MIT, Apple Silicon)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Full unfrozen Stage 05 3D Gaussian Splatting / 2DGS / MCMC trainer on Apple Silicon Metal "
+                "powered by amirhossein-razlighi/mlx3D (MIT): optimizes positions, scales, rotations, opacities, "
+                "and SH (up to degree 3) with adaptive density control (clone/split/prune) and 11x11 Gaussian SSIM "
+                "directly from a COLMAP+RGBA dataset (AtlantisMultiViewDA3ToSplat) or multi-view images."
+            ),
+            inputs=[
+                IO.String.Input("colmap_dataset_dir", default="", tooltip="COLMAP+RGBA dataset directory exported by AtlantisMultiViewDA3ToSplat."),
+                IO.Combo.Input("method", options=MLX3D_TRAIN_METHODS, default="vanilla", tooltip="vanilla = standard 3DGS; 2dgs = flat surfel disks (cleaner mesh extraction); mcmc = stochastic relocation."),
+                IO.Int.Input("steps", default=1500, min=50, max=30000, step=50),
+                IO.Int.Input("sh_degree", default=3, min=0, max=3, step=1),
+                IO.Int.Input("max_gaussians", default=150000, min=5000, max=1000000, step=5000),
+                IO.Float.Input("lambda_dssim", default=0.2, min=0.0, max=0.8, step=0.05),
+                IO.Combo.Input("alpha_mode", options=["transparent", "masked"], default="transparent", tooltip="transparent supervises silhouette alpha for clean cutouts; masked ignores background pixels."),
+                IO.Float.Input("lambda_alpha", default=1.0, min=0.0, max=5.0, step=0.1),
+                IO.Boolean.Input("random_background", default=True, tooltip="Randomize background color per step in transparent mode to prevent halo bleed."),
+                IO.Boolean.Input("appearance_compensation", default=True, tooltip="Learn per-view exposure/white-balance correction to absorb turnaround lighting drift."),
+                IO.Boolean.Input("antialias", default=True, tooltip="Mip-Splatting opacity antialiasing."),
+                IO.Int.Input("densify_from", default=200, min=20, max=10000, step=20),
+                IO.Int.Input("densify_until", default=1200, min=0, max=25000, step=50),
+                IO.Int.Input("densify_every", default=100, min=25, max=1000, step=25),
+                IO.Int.Input("max_views", default=20, min=1, max=64, step=1),
+                IO.Int.Input("max_resolution", default=512, min=128, max=1024, step=64),
+                IO.Float.Input("orbit_pitch_deg", default=0.0, min=-85.0, max=85.0, step=1.0),
+                IO.Float.Input("orbit_distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
+                IO.Float.Input("orbit_fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
+                IO.Boolean.Input("low_memory", default=False, tooltip="Cap MLX cache after densification events for 16 GB Macs."),
+                IO.Splat.Input("init_splat", optional=True, tooltip="Optional initial SPLAT (e.g. from AtlantisMultiViewDA3ToSplat) to warm-start instead of COLMAP points3D.txt."),
+                IO.Image.Input("target_images", optional=True, tooltip="Optional multi-view RGB images when colmap_dataset_dir is blank."),
+                IO.Mask.Input("target_masks", optional=True, tooltip="Optional foreground masks matching target_images."),
+                IO.Load3DCamera.Input("camera_info", optional=True, tooltip="Optional camera or camera list matching target_images."),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.Image.Output(display_name="before_after_target"),
+                IO.Float.Output(display_name="initial_psnr"),
+                IO.Float.Output(display_name="final_psnr"),
+                IO.String.Output(display_name="report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        colmap_dataset_dir: str,
+        method: str,
+        steps: int,
+        sh_degree: int,
+        max_gaussians: int,
+        lambda_dssim: float,
+        alpha_mode: str,
+        lambda_alpha: float,
+        random_background: bool,
+        appearance_compensation: bool,
+        antialias: bool,
+        densify_from: int,
+        densify_until: int,
+        densify_every: int,
+        max_views: int,
+        max_resolution: int,
+        orbit_pitch_deg: float,
+        orbit_distance_mult: float,
+        orbit_fov_deg: float,
+        low_memory: bool,
+        init_splat: Types.SPLAT | None = None,
+        target_images: torch.Tensor | None = None,
+        target_masks: torch.Tensor | None = None,
+        camera_info: Any = None,
+    ) -> IO.NodeOutput:
+        splat, preview, init_psnr, final_psnr, report = run_mlx3d_splat_train(
+            colmap_dataset_dir=colmap_dataset_dir,
+            init_splat=init_splat,
+            target_images=target_images,
+            target_masks=target_masks,
+            camera_info=camera_info,
+            method=method,
+            steps=steps,
+            sh_degree=sh_degree,
+            max_gaussians=max_gaussians,
+            lambda_dssim=lambda_dssim,
+            alpha_mode=alpha_mode,
+            lambda_alpha=lambda_alpha,
+            random_background=random_background,
+            appearance_compensation=appearance_compensation,
+            antialias=antialias,
+            densify_from=densify_from,
+            densify_until=densify_until,
+            densify_every=densify_every,
+            max_views=max_views,
+            max_resolution=max_resolution,
+            orbit_pitch_deg=orbit_pitch_deg,
+            orbit_distance_mult=orbit_distance_mult,
+            orbit_fov_deg=orbit_fov_deg,
+            low_memory=low_memory,
+        )
+        return IO.NodeOutput(splat, preview, init_psnr, final_psnr, report)
+
+
+class MLXSpatialSAM3DObjects(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXSpatialSAM3DObjects",
+            display_name="MLX-Spatial SAM 3D Objects (Image+Mask -> Splat & GLB, MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX ComfyUI node wrapping appautomaton/mlx-spatial (MIT) for SAM 3D Objects: "
+                "reconstructs any masked object, vehicle, or character from a single image into both a 3D Gaussian "
+                "Splat (.ply) and a cleaned, UV-unwrapped, texture-baked game-ready .glb."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Single photo or concept render containing the object."),
+                IO.String.Input("weights_subdir", default="sam-3d-objects-mlx", tooltip="Subfolder inside models/worldbuilding/ holding appautomaton/sam-3d-objects-mlx."),
+                IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF),
+                IO.Int.Input("stage1_steps", default=25, min=4, max=50, step=1),
+                IO.Int.Input("stage2_steps", default=25, min=4, max=50, step=1),
+                IO.Combo.Input("memory_profile", options=["balanced", "compact", "large"], default="balanced"),
+                IO.Boolean.Input("export_glb", default=True, tooltip="Extract mesh, simplify to glb_target_faces, xatlas UV unwrap, and bake Gaussian texture to .glb."),
+                IO.Int.Input("glb_target_faces", default=100000, min=5000, max=300000, step=5000, tooltip="Target polygon budget for the exported game-ready .glb."),
+                IO.Int.Input("glb_texture_size", default=1024, min=256, max=2048, step=256),
+                IO.Boolean.Input("save_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/sam3d_mlx"),
+                IO.Boolean.Input("unload_after", default=True),
+                IO.Mask.Input("mask", optional=True, tooltip="Object foreground mask (e.g. from RemoveBackground / BiRefNet)."),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.File3DSplatAny.Output(display_name="ply_file"),
+                IO.Mesh.Output(display_name="mesh"),
+                IO.File3DGLB.Output(display_name="glb_file"),
+                IO.String.Output(display_name="glb_path"),
+                IO.String.Output(display_name="trace_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        weights_subdir: str,
+        seed: int,
+        stage1_steps: int,
+        stage2_steps: int,
+        memory_profile: str,
+        export_glb: bool,
+        glb_target_faces: int,
+        glb_texture_size: int,
+        save_glb: bool,
+        filename_prefix: str,
+        unload_after: bool,
+        mask: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        splat, ply_f3d, mesh, glb_f3d, glb_path, trace = run_mlx_spatial_sam3d_objects(
+            image=image,
+            mask=mask,
+            weights_subdir=weights_subdir,
+            seed=seed,
+            stage1_steps=stage1_steps,
+            stage2_steps=stage2_steps,
+            memory_profile=memory_profile,
+            export_glb=export_glb,
+            glb_target_faces=glb_target_faces,
+            glb_texture_size=glb_texture_size,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(splat, ply_f3d, mesh, glb_f3d, glb_path, trace)
+
+
+class MLXSpatialHYWorldMirror2(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXSpatialHYWorldMirror2",
+            display_name="MLX-Spatial HY-WorldMirror 2.0 (Scene -> Depth, Normals & Points, MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX ComfyUI node wrapping appautomaton/mlx-spatial (MIT) for Tencent HY-WorldMirror 2.0: "
+                "reconstructs scene depth maps, normal maps, and a 3D point-cloud .ply from a single photo or multi-view batch."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Single scene image or multi-view frame batch."),
+                IO.String.Input("weights_subdir", default="hy-world-2", tooltip="Subfolder inside models/worldbuilding/ holding HY-WorldMirror-2.0 weights."),
+                IO.Combo.Input("memory_profile", options=["large", "balanced", "compact"], default="large"),
+                IO.Boolean.Input("save_ply", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/hyworld2_mlx"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="depth_images"),
+                IO.Image.Output(display_name="normal_images"),
+                IO.File3DSplatAny.Output(display_name="points_ply"),
+                IO.String.Output(display_name="ply_path"),
+                IO.String.Output(display_name="trace_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        images: torch.Tensor,
+        weights_subdir: str,
+        memory_profile: str,
+        save_ply: bool,
+        filename_prefix: str,
+        unload_after: bool,
+    ) -> IO.NodeOutput:
+        depth, normal, ply_f3d, ply_path, trace = run_mlx_spatial_hyworld2(
+            images=images,
+            weights_subdir=weights_subdir,
+            memory_profile=memory_profile,
+            save_ply=save_ply,
+            filename_prefix=filename_prefix,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(depth, normal, ply_f3d, ply_path, trace)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1869,6 +2098,9 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisSplatDefectSurgery,
             AtlantisSplatSH2RefineMLX,
             AtlantisSplatQASweep,
+            MLX3DSplatTrainer,
+            MLXSpatialSAM3DObjects,
+            MLXSpatialHYWorldMirror2,
         ]
 
 

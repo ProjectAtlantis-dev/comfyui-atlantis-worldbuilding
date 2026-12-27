@@ -1,0 +1,626 @@
+{
+  "id": "atlantis-gameasset-2-vehicle-rigged-animated-lod",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 12,
+  "nodes": [
+    {
+      "id": 12,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -250
+      ],
+      "size": [
+        1500,
+        260
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Game Asset Studio 2: Prompt OR Photo -> Rigged, Animated, Game-Ready Vehicle (.glb + Parts + LODs + Collision)",
+      "properties": {},
+      "widgets_values": [
+        "## Prompt OR Photo -> Game-Ready Rigged & Animated Vehicle (.glb + Parts + LOD0-2 + Collision)\n- **Supports ALL 7 Vehicle Classes** via `AtlantisVehicleAutoRig`: `4-Wheel Car/Truck`, `6-Wheel`, `2-Wheel Motorcycle`, `Tracked Tank (Hull + Tracks + Turret + Barrel)`, `Helicopter (Main + Tail Rotor)`, `Prop Aircraft/Jet`, and `Quadcopter/VTOL Drone`.\n- **To use a TEXT PROMPT (default):** Edit `MLXImageGenerate`, pick your vehicle layout in `AtlantisVehicleAutoRig`, and click **Run**.\n- **To use a PHOTO instead:** Un-bypass `LoadImage` (bottom-left) and wire its `IMAGE` into `RemoveBackground` and `MLXSpatialSAM3DObjects`.\n- **Outputs:** Rigid game-engine vehicle `.glb` with centered axle/rotor/turret pivots & baked test animation (`Unreal ChaosVehicle` / `Unity WheelCollider` / `Godot VehicleBody3D` / `Blender`), multi-part segmented `.glb`, plus `LOD0`/`LOD1`/`LOD2` + convex collision hull.\n- **Min Unified RAM:** **32 GB** (`24 GB` at 4-bit Qwen-Image; **16 GB** if starting from a photo).\n- **Prerequisites & Credits:** `comfyui-atlantis-worldbuilding` + `comfyui-mlx-vision` (optional for prompt mode), `mlx-spatial` (`appautomaton/mlx-spatial`, MIT) + `models/worldbuilding/sam-3d-objects-mlx/`, `birefnet.safetensors`."
+      ]
+    },
+    {
+      "id": 1,
+      "type": "MLXImageGenerate",
+      "pos": [
+        40,
+        80
+      ],
+      "size": [
+        400,
+        340
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            1,
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXImageGenerate"
+      },
+      "widgets_values": [
+        "Qwen-Image 2.1 Turbo (MLX, 8 steps)",
+        "3/4 front-side studio product photo of a rugged futuristic off-road rally car with four clear exposed all-terrain wheels, matte desert tan armored body panels, neutral diffused studio lighting on pure solid white background, crisp hard-surface detail",
+        "",
+        1024,
+        1024,
+        0,
+        0.0,
+        42,
+        "fixed",
+        "8-bit (recommended)",
+        true
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        480
+      ],
+      "size": [
+        320,
+        310
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 4,
+      "title": "Optional: Load Vehicle Photo (Un-bypass & wire to replace Prompt)",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "LoadBackgroundRemovalModel",
+      "pos": [
+        490,
+        80
+      ],
+      "size": [
+        300,
+        80
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "bg_model",
+          "type": "BACKGROUND_REMOVAL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadBackgroundRemovalModel"
+      },
+      "widgets_values": [
+        "birefnet.safetensors"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "RemoveBackground",
+      "pos": [
+        490,
+        210
+      ],
+      "size": [
+        260,
+        90
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "bg_removal_model",
+          "type": "BACKGROUND_REMOVAL",
+          "link": 2
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RemoveBackground"
+      }
+    },
+    {
+      "id": 5,
+      "type": "MLXSpatialSAM3DObjects",
+      "pos": [
+        820,
+        80
+      ],
+      "size": [
+        420,
+        380
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": []
+        },
+        {
+          "name": "ply_file",
+          "type": "FILE_3D_SPLAT_ANY",
+          "links": []
+        },
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            5,
+            8,
+            10
+          ]
+        },
+        {
+          "name": "glb_file",
+          "type": "FILE_3D_GLB",
+          "links": []
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "trace_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXSpatialSAM3DObjects"
+      },
+      "widgets_values": [
+        "sam-3d-objects-mlx",
+        42,
+        25,
+        25,
+        "balanced",
+        true,
+        100000,
+        1024,
+        true,
+        "worldbuilding/game_vehicle_base",
+        true
+      ]
+    },
+    {
+      "id": 6,
+      "type": "AtlantisVehicleAutoRig",
+      "pos": [
+        1320,
+        60
+      ],
+      "size": [
+        440,
+        290
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rigged_vehicle_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "color_preview_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "rig_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisVehicleAutoRig"
+      },
+      "widgets_values": [
+        "4-Wheel Car / Truck / Rover (FL, FR, RL, RR)",
+        "auto",
+        0.42,
+        0.38,
+        "Unreal Engine (ChaosVehicle)",
+        true,
+        true,
+        "worldbuilding/game_vehicle_rigged_animated"
+      ]
+    },
+    {
+      "id": 7,
+      "type": "Save3D",
+      "pos": [
+        1820,
+        60
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "title": "Save Rigged & Animated Vehicle (.glb)",
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_GLB",
+          "link": 6
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "worldbuilding/game_vehicle_rigged_animated",
+        ""
+      ]
+    },
+    {
+      "id": 8,
+      "type": "AtlantisMeshPartSegmenter",
+      "pos": [
+        1320,
+        410
+      ],
+      "size": [
+        440,
+        310
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "segmented_glb",
+          "type": "FILE_3D_GLB",
+          "links": [
+            9
+          ]
+        },
+        {
+          "name": "color_preview_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "glb_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "parts_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisMeshPartSegmenter"
+      },
+      "widgets_values": [
+        "Hybrid (SAM2 Semantic + Geometric Creases)",
+        8,
+        8,
+        35.0,
+        60,
+        "Part Center (local origin centered, exact world translation)",
+        false,
+        true,
+        "worldbuilding/game_vehicle_parts",
+        true
+      ]
+    },
+    {
+      "id": 9,
+      "type": "Save3D",
+      "pos": [
+        1820,
+        410
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "title": "Save Multi-Part Outliner Vehicle (.glb)",
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_GLB",
+          "link": 9
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "worldbuilding/game_vehicle_parts",
+        ""
+      ]
+    },
+    {
+      "id": 10,
+      "type": "AtlantisLODAndCollision",
+      "pos": [
+        1320,
+        770
+      ],
+      "size": [
+        380,
+        230
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lod0_mesh",
+          "type": "MESH",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "lod1_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "lod2_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "collision_mesh",
+          "type": "MESH",
+          "links": []
+        },
+        {
+          "name": "export_paths",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisLODAndCollision"
+      },
+      "widgets_values": [
+        0.4,
+        0.15,
+        "Unreal Engine (LOD0-2 + UCX_)",
+        true,
+        "worldbuilding/game_vehicle_lod_pack"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "SaveGLB",
+      "pos": [
+        1820,
+        770
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "title": "Preview Vehicle LOD0 (.glb)",
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 11
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "worldbuilding/game_vehicle_lod0",
+        ""
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      0,
+      "BACKGROUND_REMOVAL"
+    ],
+    [
+      3,
+      1,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      1,
+      "MASK"
+    ],
+    [
+      5,
+      5,
+      2,
+      6,
+      0,
+      "MESH"
+    ],
+    [
+      6,
+      6,
+      0,
+      7,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      8,
+      5,
+      2,
+      8,
+      0,
+      "MESH"
+    ],
+    [
+      9,
+      8,
+      0,
+      9,
+      0,
+      "FILE_3D_GLB"
+    ],
+    [
+      10,
+      5,
+      2,
+      10,
+      0,
+      "MESH"
+    ],
+    [
+      11,
+      10,
+      0,
+      11,
+      0,
+      "MESH"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.75,
+      "offset": [
+        40,
+        290
+      ]
+    }
+  },
+  "version": 0.4
+}

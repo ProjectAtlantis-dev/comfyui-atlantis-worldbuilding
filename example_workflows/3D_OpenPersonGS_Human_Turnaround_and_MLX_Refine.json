@@ -1,8 +1,8 @@
 {
   "id": "atlantis-openpersongs-mlx-turnaround-refine",
   "revision": 0,
-  "last_node_id": 23,
-  "last_link_id": 29,
+  "last_node_id": 24,
+  "last_link_id": 32,
   "nodes": [
     {
       "id": 1,
@@ -594,7 +594,7 @@
           "name": "splat",
           "type": "SPLAT",
           "links": [
-            19
+            30
           ]
         },
         {
@@ -606,7 +606,8 @@
           "name": "brush_dataset_dir",
           "type": "STRING",
           "links": [
-            20
+            20,
+            31
           ]
         }
       ],
@@ -629,7 +630,7 @@
       "id": 15,
       "type": "SplatToMesh",
       "pos": [
-        3420,
+        3920,
         620
       ],
       "size": [
@@ -674,7 +675,7 @@
       "id": 16,
       "type": "SaveGLB",
       "pos": [
-        3820,
+        4320,
         620
       ],
       "size": [
@@ -719,14 +720,14 @@
       "title": "OpenPersonGS \u2192 Apple Silicon MLX Pipeline (Turnaround + Stage 06B SH2 Refine + Multi-Elevation QA)",
       "properties": {},
       "widgets_values": [
-        "## OpenPersonGS \u2192 Apple Silicon MLX (Zero CUDA / Zero gsplat)\n1. **Fixed-Camera 360\u00b0 Self-Rotation Turnaround:** Load a full-body portrait into `LoadImage` \u2192 BiRefNet neutral void \u2192 `MiniMaxH3MLXGenerate` (FL2V locked-camera turnaround prompt).\n2. **Multi-View Pose & Initial Splat:** Sharp keyframes \u2192 BiRefNet per-frame masks + `DA3Inference` (`multiview`, `fp32`) \u2192 `AtlantisMultiViewDA3ToSplat` (also exports a COLMAP+RGBA dataset for optional full unfrozen SH3 training in native Metal `ArthurBrussee/brush` via `scripts/train_brush_splat.sh`).\n3. **Stage 06B Frozen-Geometry MLX Metal SH2 Sheen Refine (`AtlantisSplatSH2RefineMLX`):** Runs exact analytical Metal-kernel Adam optimization (`L1 + 5\u00d75 DSSIM + directional SH reg`) on degree-2 SH (`K=9`) directly against the COLMAP+RGBA views in ~3\u20135 seconds on M1 Ultra. *(Optional: insert `AtlantisSplatDefectSurgery` before Stage 06B with a painted 2D defect mask to prune/shrink stray floaters using exact visibility attribution.)*\n4. **Multi-Elevation SH2 QA Sweep (`AtlantisSplatQASweep`):** Renders `0\u00b0 / +18\u00b0 / -15\u00b0` full view-dependent SH2 contact sheet + exports refined `.ply` and `.glb`.\n- **Min Unified RAM:** **64 GB** (`48 GB` with `stream_blocks=True`) for the full MiniMax-H3 turnaround; **16 GB** if running Stage 06A/06B + QA Sweep on an existing `.ply` (`Load3D -> File3DToSplat`).\n- **Prerequisites:** `comfyui-atlantis-worldbuilding`, `ComfyUI-MiniMax-H3-MLX`, and ComfyUI built-ins (`birefnet.safetensors`, `depth_anything_3_base.safetensors`).\n- **Licenses:** MiniMax H3 Community License (turnaround model); Apache-2.0 (DA3); MIT (BiRefNet, `justianbuilds/OpenPersonGS` inspiration, and Project Atlantis MLX Stage 06 Metal kernels)."
+        "## Full OpenPersonGS -> 100% Pure Apple Silicon MLX Pipeline (Stage 05 Unfrozen 3DGS + Stage 06B SH2 + QA Sweep)\n1. **Fixed-Camera 360\u00b0 Self-Rotation Turnaround:** Portrait \u2192 BiRefNet neutral void \u2192 `MiniMaxH3MLXGenerate` (FL2V locked-camera turnaround prompt).\n2. **Multi-View Pose & Initial Cloud:** Sharp keyframes \u2192 BiRefNet masks + `DA3Inference` (`multiview`, `fp32`) \u2192 `AtlantisMultiViewDA3ToSplat` (initial splat + COLMAP+RGBA dataset).\n3. **Stage 05 Full Unfrozen 3DGS Training (`MLX3D 3DGS Splat Trainer`, MIT \u2014 `amirhossein-razlighi/mlx3D`):** Optimizes `positions`, `scales`, `rotations`, `opacities`, and `SH3` with adaptive density control (clone/split/prune), `transparent` alpha supervision, and per-view appearance compensation \u2014 **100% inside ComfyUI on Apple Metal, zero external CLI**.\n4. **Stage 06B Frozen-Geometry MLX Metal SH2 Sheen Refine (`AtlantisSplatSH2RefineMLX`):** Locks geometry and refines directional SH2 sheen with exact `11\u00d711` Gaussian SSIM + optional protected skin/face splat freezing. *(Insert `AtlantisSplatDefectSurgery` before Stage 06B to prune/shrink any stray floaters with exact visibility attribution.)*\n5. **Stage 06C Multi-Elevation QA Sweep (`AtlantisSplatQASweep`):** Renders `0\u00b0 / +18\u00b0 / -15\u00b0` SH2 contact sheet + saves refined `.ply` & `.glb`.\n- **Min Unified RAM:** **64 GB** (`48 GB` with `stream_blocks=True`) for full MiniMax-H3 turnaround; **16 GB** for Stage 05/06/QA on an existing dataset.\n- **Credits & Licenses:** `amirhossein-razlighi/mlx3D` (MIT), `justianbuilds/OpenPersonGS` (MIT inspiration), `MiniMax-H3` (Community License), `DA3` (Apache-2.0), `BiRefNet` (MIT)."
       ]
     },
     {
       "id": 18,
       "type": "AtlantisSplatSH2RefineMLX",
       "pos": [
-        2920,
+        3420,
         260
       ],
       "size": [
@@ -740,7 +741,7 @@
         {
           "name": "splat",
           "type": "SPLAT",
-          "link": 19
+          "link": 32
         },
         {
           "name": "colmap_dataset_dir",
@@ -832,7 +833,7 @@
       "id": 19,
       "type": "PreviewImage",
       "pos": [
-        3420,
+        3920,
         -40
       ],
       "size": [
@@ -859,7 +860,7 @@
       "id": 20,
       "type": "AtlantisSplatQASweep",
       "pos": [
-        3420,
+        3920,
         260
       ],
       "size": [
@@ -913,7 +914,7 @@
       "id": 21,
       "type": "PreviewImage",
       "pos": [
-        3840,
+        4340,
         260
       ],
       "size": [
@@ -940,7 +941,7 @@
       "id": 22,
       "type": "SplatToFile3D",
       "pos": [
-        3420,
+        3920,
         960
       ],
       "size": [
@@ -977,7 +978,7 @@
       "id": 23,
       "type": "Save3D",
       "pos": [
-        3740,
+        4240,
         960
       ],
       "size": [
@@ -1001,6 +1002,109 @@
       "widgets_values": [
         "worldbuilding/openpersongs_refined_sh2",
         ""
+      ]
+    },
+    {
+      "id": 24,
+      "type": "MLX3DSplatTrainer",
+      "pos": [
+        2920,
+        260
+      ],
+      "size": [
+        440,
+        560
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "colmap_dataset_dir",
+          "type": "STRING",
+          "widget": {
+            "name": "colmap_dataset_dir"
+          },
+          "link": 31
+        },
+        {
+          "name": "init_splat",
+          "type": "SPLAT",
+          "shape": 7,
+          "link": 30
+        },
+        {
+          "name": "target_images",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "target_masks",
+          "type": "MASK",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "shape": 7,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": [
+            32
+          ]
+        },
+        {
+          "name": "before_after_target",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "initial_psnr",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "final_psnr",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLX3DSplatTrainer"
+      },
+      "widgets_values": [
+        "",
+        "vanilla",
+        1500,
+        3,
+        150000,
+        0.2,
+        "transparent",
+        1.0,
+        true,
+        true,
+        true,
+        200,
+        1200,
+        100,
+        20,
+        512,
+        0.0,
+        1.0,
+        35.0,
+        false
       ]
     }
   ],
@@ -1166,14 +1270,6 @@
       "AUDIO"
     ],
     [
-      19,
-      13,
-      0,
-      18,
-      0,
-      "SPLAT"
-    ],
-    [
       20,
       13,
       2,
@@ -1236,6 +1332,30 @@
       23,
       0,
       "FILE_3D_SPLAT_ANY"
+    ],
+    [
+      30,
+      13,
+      0,
+      24,
+      1,
+      "SPLAT"
+    ],
+    [
+      31,
+      13,
+      2,
+      24,
+      0,
+      "STRING"
+    ],
+    [
+      32,
+      24,
+      0,
+      18,
+      0,
+      "SPLAT"
     ]
   ],
   "groups": [],
