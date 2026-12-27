@@ -22,6 +22,12 @@ from .character_rig_motion import (
 from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
 from .hairdeck_mps import run_hairdeck_image_to_hair_glb
 from .mesh_parts_vehicle import autorig_vehicle_to_glb, segment_mesh_into_multipart_glb
+from .splat_refine_mlx import (
+    SURGERY_ACTIONS,
+    run_splat_defect_surgery_mlx,
+    run_splat_qa_sweep_mlx,
+    run_splat_sh2_refine_mlx,
+)
 from .scene_tools import (
     _vertex_cluster_decimate,
     build_convex_collision_mesh,
@@ -1606,6 +1612,235 @@ class AtlantisHairDeck3D(IO.ComfyNode):
         return IO.NodeOutput(f3d, hair_mesh, glb_path, chains_json, card_count)
 
 
+class AtlantisSplatDefectSurgery(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisSplatDefectSurgery",
+            display_name="Atlantis Splat Defect Surgery (MLX Metal, Stage 06A)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX + Metal Stage 06A Gaussian Splat defect surgery (inspired by OpenPersonGS): "
+                "computes exact per-splat visibility attribution g_i = sum_{p in M} T_i(p) alpha_i(p) on a 2D "
+                "defect mask vs. optional protect mask, then prunes, shrinks, pulls inward, attenuates, or "
+                "highlights only the offending splats while keeping protected surfaces untouched."
+            ),
+            inputs=[
+                IO.Splat.Input("splat"),
+                IO.Mask.Input("defect_mask", tooltip="2D mask covering the defect/floater region in the camera view."),
+                IO.Combo.Input(
+                    "action",
+                    options=SURGERY_ACTIONS,
+                    default="prune",
+                    tooltip="Use highlight_preview first to dial bad_threshold & keep_ratio_max visually, then switch to prune/shrink/pull/attenuate.",
+                ),
+                IO.Float.Input("bad_threshold", default=0.25, min=0.01, max=50.0, step=0.05, tooltip="Minimum visibility attribution inside defect_mask to select a splat."),
+                IO.Float.Input("keep_ratio_max", default=0.35, min=0.0, max=5.0, step=0.05, tooltip="Maximum allowed ratio g_keep / g_bad so splats heavily visible on protected regions are spared."),
+                IO.Float.Input("action_strength", default=0.5, min=0.05, max=0.99, step=0.05, tooltip="Strength for shrink_long_axis, pull_inward, and attenuate_opacity."),
+                IO.Int.Input("width", default=512, min=64, max=2048, step=16),
+                IO.Int.Input("height", default=512, min=64, max=2048, step=16),
+                IO.Float.Input("yaw_deg", default=0.0, min=-360.0, max=360.0, step=1.0, tooltip="Orbit yaw used when camera_info is not connected."),
+                IO.Float.Input("pitch_deg", default=0.0, min=-85.0, max=85.0, step=1.0, tooltip="Orbit pitch used when camera_info is not connected."),
+                IO.Float.Input("distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
+                IO.Float.Input("fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
+                IO.Color.Input("background", default="#000000"),
+                IO.Mask.Input("protect_mask", optional=True, tooltip="Optional 2D mask of regions to protect (defaults to 1 - defect_mask)."),
+                IO.Load3DCamera.Input("camera_info", optional=True, tooltip="Optional Load3D / CreateCameraInfo camera matching the defect_mask view."),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.Image.Output(display_name="preview_image"),
+                IO.Int.Output(display_name="affected_count"),
+                IO.String.Output(display_name="report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        splat: Types.SPLAT,
+        defect_mask: torch.Tensor,
+        action: str,
+        bad_threshold: float,
+        keep_ratio_max: float,
+        action_strength: float,
+        width: int,
+        height: int,
+        yaw_deg: float,
+        pitch_deg: float,
+        distance_mult: float,
+        fov_deg: float,
+        background: str,
+        protect_mask: torch.Tensor | None = None,
+        camera_info: dict | None = None,
+    ) -> IO.NodeOutput:
+        out_splat, preview, affected, report = run_splat_defect_surgery_mlx(
+            splat=splat,
+            defect_mask=defect_mask,
+            protect_mask=protect_mask,
+            camera_info=camera_info,
+            width=width,
+            height=height,
+            yaw_deg=yaw_deg,
+            pitch_deg=pitch_deg,
+            distance_mult=distance_mult,
+            fov_deg=fov_deg,
+            action=action,
+            bad_threshold=bad_threshold,
+            keep_ratio_max=keep_ratio_max,
+            action_strength=action_strength,
+            background=background,
+        )
+        return IO.NodeOutput(out_splat, preview, affected, report)
+
+
+class AtlantisSplatSH2RefineMLX(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisSplatSH2RefineMLX",
+            display_name="Atlantis Splat SH2 Sheen Refine (MLX Metal, Stage 06B)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX + Metal frozen-geometry Stage 06B SH2 directional sheen refinement "
+                "(inspired by OpenPersonGS): freezes positions/scales/rotations/opacities and runs exact "
+                "analytical Metal-kernel Adam optimization on degree-2 Spherical Harmonics (K=9) across "
+                "a COLMAP/Brush dataset or multi-view image batch, optionally freezing protected skin/face splats."
+            ),
+            inputs=[
+                IO.Splat.Input("splat"),
+                IO.String.Input("colmap_dataset_dir", default="", tooltip="Optional COLMAP+RGBA dataset directory from AtlantisMultiViewDA3ToSplat (loads exact poses, intrinsics, and RGBA frames)."),
+                IO.Int.Input("steps", default=600, min=20, max=3000, step=20, tooltip="Adam optimization steps across views (~150-300 steps/sec on M1 Ultra)."),
+                IO.Float.Input("learning_rate", default=0.015, min=0.0005, max=0.2, step=0.001),
+                IO.Float.Input("sh_rest_lr_ratio", default=0.35, min=0.05, max=2.0, step=0.05, tooltip="LR multiplier for directional SH bands 1..2 relative to DC band 0."),
+                IO.Float.Input("ssim_weight", default=0.2, min=0.0, max=0.8, step=0.05, tooltip="Blend between L1 and 5x5 DSSIM photometric loss."),
+                IO.Float.Input("sh_reg_weight", default=0.002, min=0.0, max=0.1, step=0.0005, tooltip="L2 regularization on directional SH bands 1..2 to prevent ringing at novel views."),
+                IO.Boolean.Input("freeze_dc", default=False, tooltip="Freeze base albedo (SH band 0) and optimize ONLY view-dependent SH1+SH2 sheen."),
+                IO.Float.Input("protect_threshold", default=0.15, min=0.01, max=10.0, step=0.05, tooltip="Freeze any splat whose protect_masks visibility exceeds this threshold."),
+                IO.Int.Input("max_views", default=16, min=1, max=64, step=1),
+                IO.Int.Input("max_resolution", default=512, min=128, max=1024, step=64),
+                IO.Float.Input("orbit_pitch_deg", default=0.0, min=-85.0, max=85.0, step=1.0),
+                IO.Float.Input("orbit_distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
+                IO.Float.Input("orbit_fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
+                IO.Color.Input("background", default="#000000"),
+                IO.Image.Input("target_images", optional=True, tooltip="Optional multi-view RGB target images when colmap_dataset_dir is not used."),
+                IO.Mask.Input("refine_masks", optional=True, tooltip="Optional per-view target region mask (e.g. garment/armor region to add SH2 sheen)."),
+                IO.Mask.Input("protect_masks", optional=True, tooltip="Optional per-view protected region mask (e.g. face/skin kept frozen)."),
+                IO.Load3DCamera.Input("camera_info", optional=True, tooltip="Optional camera or camera list matching target_images."),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="splat"),
+                IO.Image.Output(display_name="before_after_target"),
+                IO.Float.Output(display_name="initial_psnr"),
+                IO.Float.Output(display_name="final_psnr"),
+                IO.String.Output(display_name="report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        splat: Types.SPLAT,
+        colmap_dataset_dir: str,
+        steps: int,
+        learning_rate: float,
+        sh_rest_lr_ratio: float,
+        ssim_weight: float,
+        sh_reg_weight: float,
+        freeze_dc: bool,
+        protect_threshold: float,
+        max_views: int,
+        max_resolution: int,
+        orbit_pitch_deg: float,
+        orbit_distance_mult: float,
+        orbit_fov_deg: float,
+        background: str,
+        target_images: torch.Tensor | None = None,
+        refine_masks: torch.Tensor | None = None,
+        protect_masks: torch.Tensor | None = None,
+        camera_info: Any = None,
+    ) -> IO.NodeOutput:
+        refined, preview, init_psnr, final_psnr, report = run_splat_sh2_refine_mlx(
+            splat=splat,
+            colmap_dataset_dir=colmap_dataset_dir,
+            target_images=target_images,
+            refine_masks=refine_masks,
+            protect_masks=protect_masks,
+            camera_info=camera_info,
+            steps=steps,
+            learning_rate=learning_rate,
+            sh_rest_lr_ratio=sh_rest_lr_ratio,
+            ssim_weight=ssim_weight,
+            sh_reg_weight=sh_reg_weight,
+            freeze_dc=freeze_dc,
+            protect_threshold=protect_threshold,
+            max_views=max_views,
+            max_resolution=max_resolution,
+            orbit_pitch_deg=orbit_pitch_deg,
+            orbit_distance_mult=orbit_distance_mult,
+            orbit_fov_deg=orbit_fov_deg,
+            background=background,
+        )
+        return IO.NodeOutput(refined, preview, init_psnr, final_psnr, report)
+
+
+class AtlantisSplatQASweep(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="AtlantisSplatQASweep",
+            display_name="Atlantis Splat Multi-Elevation QA Sweep (MLX SH2)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Renders a full view-dependent SH2 multi-elevation QA turntable sweep (default 0 / +18 / -15 deg) "
+                "using Apple Silicon MLX Metal EWA kernels, outputs a labeled contact sheet + image batch for "
+                "video export, and runs PLY geometry/SH health diagnostics."
+            ),
+            inputs=[
+                IO.Splat.Input("splat"),
+                IO.Int.Input("width", default=512, min=64, max=2048, step=16),
+                IO.Int.Input("height", default=512, min=64, max=2048, step=16),
+                IO.Int.Input("yaw_steps", default=8, min=1, max=36, step=1),
+                IO.String.Input("elevations_csv", default="0, 18, -15", tooltip="Comma-separated pitch angles in degrees (e.g. '0, 18, -15')."),
+                IO.Float.Input("distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
+                IO.Float.Input("fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
+                IO.Float.Input("splat_scale", default=1.0, min=0.1, max=4.0, step=0.05),
+                IO.Color.Input("background", default="#808080"),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="sweep_images"),
+                IO.Image.Output(display_name="contact_sheet"),
+                IO.String.Output(display_name="qa_report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        splat: Types.SPLAT,
+        width: int,
+        height: int,
+        yaw_steps: int,
+        elevations_csv: str,
+        distance_mult: float,
+        fov_deg: float,
+        splat_scale: float,
+        background: str,
+    ) -> IO.NodeOutput:
+        sweep, sheet, report = run_splat_qa_sweep_mlx(
+            splat=splat,
+            width=width,
+            height=height,
+            yaw_steps=yaw_steps,
+            elevations_csv=elevations_csv,
+            distance_mult=distance_mult,
+            fov_deg=fov_deg,
+            splat_scale=splat_scale,
+            background=background,
+        )
+        return IO.NodeOutput(sweep, sheet, report)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -1631,6 +1866,9 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             AtlantisMeshPartSegmenter,
             AtlantisVehicleAutoRig,
             AtlantisHairDeck3D,
+            AtlantisSplatDefectSurgery,
+            AtlantisSplatSH2RefineMLX,
+            AtlantisSplatQASweep,
         ]
 
 
