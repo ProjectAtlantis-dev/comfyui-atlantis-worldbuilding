@@ -22,7 +22,13 @@ from .character_rig_motion import (
 from .h3_splat import da3_multiview_to_splat, prep_orbit_subject_on_void
 from .hairdeck_mps import run_hairdeck_image_to_hair_glb
 from .mesh_parts_vehicle import autorig_vehicle_to_glb, segment_mesh_into_multipart_glb
-from .mlx_spatial_nodes import run_mlx_spatial_hyworld2, run_mlx_spatial_sam3d_objects
+from .mlx_spatial_nodes import (
+    run_mlx_spatial_hyworld2,
+    run_mlx_spatial_mapanything,
+    run_mlx_spatial_sam3d_objects,
+    run_mlx_spatial_trellis2,
+    run_mlx_spatial_vggt_omega,
+)
 from .splat_refine_mlx import (
     MLX3D_TRAIN_METHODS,
     SURGERY_ACTIONS,
@@ -2070,6 +2076,192 @@ class MLXSpatialHYWorldMirror2(IO.ComfyNode):
         return IO.NodeOutput(depth, normal, ply_f3d, ply_path, trace)
 
 
+class MLXSpatialTRELLIS2(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXSpatialTRELLIS2",
+            display_name="MLX-Spatial TRELLIS.2 (Image -> Textured PBR GLB, MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX ComfyUI node wrapping appautomaton/mlx-spatial (MIT) for Microsoft TRELLIS.2-4B (MIT): "
+                "reconstructs a single masked image into a textured, UV-unwrapped PBR .glb using native Metal SpatialKit "
+                "QEM simplification and Metal texture baking."
+            ),
+            inputs=[
+                IO.Image.Input("image", tooltip="Object/character/vehicle image."),
+                IO.String.Input("weights_subdir", default="trellis2", tooltip="Subfolder inside models/worldbuilding/ holding microsoft/TRELLIS.2-4B."),
+                IO.String.Input("dino_subdir", default="hairdeck/dinov3_vitl16", tooltip="Subfolder inside models/worldbuilding/ holding facebook/dinov3-vitl16-pretrain-lvd1689m."),
+                IO.Combo.Input("pipeline_type", options=["512", "1024", "1024_cascade"], default="512"),
+                IO.Int.Input("slat_steps", default=0, min=0, max=50, step=1, tooltip="0 uses model config default (recommended)."),
+                IO.Int.Input("seed", default=42, min=0, max=0xFFFFFFFF),
+                IO.Int.Input("texture_size", default=1024, min=256, max=2048, step=256),
+                IO.Int.Input("glb_target_faces", default=100000, min=5000, max=300000, step=5000),
+                IO.Boolean.Input("save_glb", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/trellis2_mlx"),
+                IO.Boolean.Input("unload_after", default=True),
+                IO.Mask.Input("mask", optional=True, tooltip="Optional foreground mask (e.g. from RemoveBackground / BiRefNet)."),
+            ],
+            outputs=[
+                IO.Mesh.Output(display_name="mesh"),
+                IO.File3DGLB.Output(display_name="glb_file"),
+                IO.String.Output(display_name="glb_path"),
+                IO.String.Output(display_name="trace_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image: torch.Tensor,
+        weights_subdir: str,
+        dino_subdir: str,
+        pipeline_type: str,
+        slat_steps: int,
+        seed: int,
+        texture_size: int,
+        glb_target_faces: int,
+        save_glb: bool,
+        filename_prefix: str,
+        unload_after: bool,
+        mask: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        mesh, glb_f3d, glb_path, trace = run_mlx_spatial_trellis2(
+            image=image,
+            mask=mask,
+            weights_subdir=weights_subdir,
+            dino_subdir=dino_subdir,
+            pipeline_type=pipeline_type,
+            slat_steps=slat_steps,
+            seed=seed,
+            texture_size=texture_size,
+            glb_target_faces=glb_target_faces,
+            save_glb=save_glb,
+            filename_prefix=filename_prefix,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(mesh, glb_f3d, glb_path, trace)
+
+
+class MLXSpatialMapAnything(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXSpatialMapAnything",
+            display_name="MLX-Spatial MapAnything (Multi-View -> Depth & Points, CC-BY-NC)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX ComfyUI node wrapping appautomaton/mlx-spatial (MIT) for Meta MapAnything "
+                "(facebook/map-anything, CC-BY-NC-4.0 non-commercial weights): predicts multi-view metric depth maps "
+                "and a fused colored 3D point cloud .ply."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Single image or multi-view scene frame batch."),
+                IO.String.Input("weights_subdir", default="map-anything", tooltip="Subfolder inside models/worldbuilding/ holding facebook/map-anything."),
+                IO.Int.Input("size", default=518, min=224, max=1024, step=14),
+                IO.Float.Input("confidence_percentile", default=20.0, min=0.0, max=90.0, step=5.0),
+                IO.Int.Input("max_points", default=300000, min=10000, max=2000000, step=10000),
+                IO.Boolean.Input("save_ply", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/mapanything_mlx"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="depth_images"),
+                IO.File3DSplatAny.Output(display_name="points_ply"),
+                IO.String.Output(display_name="ply_path"),
+                IO.String.Output(display_name="trace_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        images: torch.Tensor,
+        weights_subdir: str,
+        size: int,
+        confidence_percentile: float,
+        max_points: int,
+        save_ply: bool,
+        filename_prefix: str,
+        unload_after: bool,
+    ) -> IO.NodeOutput:
+        depth, ply_f3d, ply_path, trace = run_mlx_spatial_mapanything(
+            images=images,
+            weights_subdir=weights_subdir,
+            size=size,
+            confidence_percentile=confidence_percentile,
+            max_points=max_points,
+            save_ply=save_ply,
+            filename_prefix=filename_prefix,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(depth, ply_f3d, ply_path, trace)
+
+
+class MLXSpatialVGGTOmega(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="MLXSpatialVGGTOmega",
+            display_name="MLX-Spatial VGGT-Omega (Multi-View -> Scene GLB, Points & COLMAP, MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX ComfyUI node wrapping appautomaton/mlx-spatial (MIT) for Meta VGGT-Omega "
+                "(facebook/VGGT-Omega, manually gated on HF): reconstructs multi-view frames into scene.glb, "
+                "points.ply, and an optional COLMAP dataset (wireable into MLX3DSplatTrainer) with in-RAM INT8 MLX quantization."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Multi-view scene frame batch."),
+                IO.String.Input("weights_subdir", default="vggt-omega", tooltip="Subfolder inside models/worldbuilding/ holding approved facebook/VGGT-Omega checkpoint."),
+                IO.Combo.Input("precision", options=["int8", "bf16"], default="int8"),
+                IO.Int.Input("image_resolution", default=512, min=224, max=1024, step=14),
+                IO.Combo.Input("mode", options=["balanced", "fast", "high"], default="balanced"),
+                IO.Boolean.Input("export_colmap", default=True, tooltip="Export COLMAP sparse/0 poses for MLX3DSplatTrainer or Brush."),
+                IO.Float.Input("conf_percentile", default=20.0, min=0.0, max=90.0, step=5.0),
+                IO.Int.Input("max_points", default=500000, min=10000, max=2000000, step=10000),
+                IO.Boolean.Input("save_outputs", default=True),
+                IO.String.Input("filename_prefix", default="worldbuilding/vggt_omega_mlx"),
+                IO.Boolean.Input("unload_after", default=True),
+            ],
+            outputs=[
+                IO.File3DGLB.Output(display_name="scene_glb"),
+                IO.File3DSplatAny.Output(display_name="points_ply"),
+                IO.String.Output(display_name="colmap_dir"),
+                IO.String.Output(display_name="trace_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        images: torch.Tensor,
+        weights_subdir: str,
+        precision: str,
+        image_resolution: int,
+        mode: str,
+        export_colmap: bool,
+        conf_percentile: float,
+        max_points: int,
+        save_outputs: bool,
+        filename_prefix: str,
+        unload_after: bool,
+    ) -> IO.NodeOutput:
+        glb_f3d, ply_f3d, colmap_dir, trace = run_mlx_spatial_vggt_omega(
+            images=images,
+            weights_subdir=weights_subdir,
+            precision=precision,
+            image_resolution=image_resolution,
+            mode=mode,
+            export_colmap=export_colmap,
+            conf_percentile=conf_percentile,
+            max_points=max_points,
+            save_outputs=save_outputs,
+            filename_prefix=filename_prefix,
+            unload_after=unload_after,
+        )
+        return IO.NodeOutput(glb_f3d, ply_f3d, colmap_dir, trace)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -2101,6 +2293,9 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             MLX3DSplatTrainer,
             MLXSpatialSAM3DObjects,
             MLXSpatialHYWorldMirror2,
+            MLXSpatialTRELLIS2,
+            MLXSpatialMapAnything,
+            MLXSpatialVGGTOmega,
         ]
 
 

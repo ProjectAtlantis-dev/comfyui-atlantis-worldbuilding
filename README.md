@@ -52,6 +52,9 @@ All nodes and workflows run on **Apple Silicon Macs (M1, M2, M3, M4, M5 — Pro,
 25. **`Atlantis Splat Multi-Elevation QA Sweep (MLX SH2)` (`AtlantisSplatQASweep`)** — Full view-dependent SH2 multi-elevation turntable QA renderer (`0° / +18° / -15°`) producing an image batch, labeled contact sheet, and JSON geometry/SH health report.
 26. **`MLX-Spatial SAM 3D Objects (Image+Mask -> Splat & GLB, MIT)` (`MLXSpatialSAM3DObjects`)** — ComfyUI V3 node wrapping [`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial) (MIT) for SAM 3D Objects (`appautomaton/sam-3d-objects-mlx`): reconstructs any masked character, vehicle, or prop from a single image into both a 3D Gaussian Splat `.ply` and a cleaned, `xatlas` UV-unwrapped, Gaussian-texture-baked game-ready `.glb` natively in MLX.
 27. **`MLX-Spatial HY-WorldMirror 2.0 (Scene -> Depth, Normals & Points, MIT)` (`MLXSpatialHYWorldMirror2`)** — ComfyUI V3 node wrapping [`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial) (MIT) for Tencent `HY-WorldMirror 2.0`: reconstructs scene depth maps, normal maps, and a 3D point-cloud `.ply` from single or multi-view images natively in MLX.
+28. **`MLX-Spatial TRELLIS.2 (Image -> Textured PBR GLB, MIT)` (`MLXSpatialTRELLIS2`)** — ComfyUI V3 node wrapping [`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial) (MIT) for Microsoft `TRELLIS.2-4B` (MIT): pure Apple Silicon MLX image-to-textured-PBR-`.glb` using native Metal `SpatialKit` QEM simplification, UV unwrap, and Metal PBR texture baking.
+29. **`MLX-Spatial MapAnything (Multi-View -> Depth & Points, CC-BY-NC)` (`MLXSpatialMapAnything`)** — ComfyUI V3 node wrapping [`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial) (MIT) for Meta `MapAnything` (`facebook/map-anything`, **CC-BY-NC-4.0 non-commercial weights**): multi-view metric depth maps and fused colored 3D point cloud `.ply` natively in MLX.
+30. **`MLX-Spatial VGGT-Omega (Multi-View -> Scene GLB, Points & COLMAP, MIT)` (`MLXSpatialVGGTOmega`)** — ComfyUI V3 node wrapping [`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial) (MIT) for Meta `VGGT-Omega` (`facebook/VGGT-Omega`, manually gated on Hugging Face): multi-view frames → `scene.glb`, `points.ply`, and COLMAP dataset (wireable into `MLX3DSplatTrainer`) with in-RAM INT8 MLX quantization.
 
 ## Included Workflows (`example_workflows/`)
 
@@ -92,7 +95,7 @@ We keep strict separation between original Project Atlantis code, our Apple Sili
 - **100% Original Project Atlantis Code (MIT, zero copied upstream code):**
   - `h3_splat.py` (`AtlantisOrbitSubjectPrep`, `AtlantisMultiViewDA3ToSplat` — neutral-void prep, oriented surfel-normal voxel-merged DA3-to-SPLAT, and COLMAP+RGBA dataset exporter for Brush)
   - `splat_refine_mlx.py` (`AtlantisSplatDefectSurgery`, `AtlantisSplatSH2RefineMLX`, `AtlantisSplatQASweep` — clean-room Apple Silicon MLX custom Metal compute kernels with `16×16` tiled EWA rasterization, `11×11` Gaussian SSIM, and hardware `atomic_float` scatter; plus `MLX3DSplatTrainer`, a thin ComfyUI V3 adapter wrapping `amirhossein-razlighi/mlx3D` MIT for full unfrozen Stage 05 3DGS/2DGS/MCMC training)
-  - `mlx_spatial_nodes.py` (`MLXSpatialSAM3DObjects`, `MLXSpatialHYWorldMirror2` — thin ComfyUI V3 adapters wrapping `appautomaton/mlx-spatial` MIT)
+  - `mlx_spatial_nodes.py` (`MLXSpatialSAM3DObjects`, `MLXSpatialHYWorldMirror2`, `MLXSpatialTRELLIS2`, `MLXSpatialMapAnything`, `MLXSpatialVGGTOmega` — thin ComfyUI V3 adapters wrapping `appautomaton/mlx-spatial` MIT)
   - `terrain_pro.py` (`AtlantisTerrainErosionAndBiomes`, `AtlantisPBRMaterialBlend`)
   - `scene_tools.py` (`AtlantisSceneScatter`, `AtlantisLayeredSceneSplit`, `AtlantisLODAndCollision`, `AtlantisVideoKeyframeSample`, `AtlantisMultiViewDA3Merge`)
   - `character_rig_motion.py` (`AtlantisBVHLoopAndClean`, `AtlantisAutoRigAndSkin` — anatomical skeleton fitting, sparse Laplacian heat-diffusion skinning, and `pygltflib` rigged/animated glTF 2.0 export)
@@ -110,7 +113,12 @@ We keep strict separation between original Project Atlantis code, our Apple Sili
 cd ComfyUI/custom_nodes
 git clone https://github.com/ProjectAtlantis-dev/comfyui-atlantis-worldbuilding.git
 pip install --no-deps mflux
-pip install scipy plyfile pygltflib
+pip install mlx3d scipy plyfile pygltflib
+# Optional — for MLX-Spatial nodes (SAM 3D Objects, TRELLIS.2 MLX, HY-WorldMirror 2.0, MapAnything, VGGT-Omega):
+pip install --ignore-requires-python "https://github.com/appautomaton/mlx-spatial/archive/refs/heads/main.tar.gz"
+# Optional — TRELLIS.2 MLX also reads microsoft/TRELLIS-image-large's sparse-structure decoder:
+# hf download microsoft/TRELLIS.2-4B --local-dir models/worldbuilding/trellis2
+# hf download microsoft/TRELLIS-image-large ckpts/ss_dec_conv3d_16l8_fp16.json ckpts/ss_dec_conv3d_16l8_fp16.safetensors --local-dir models/worldbuilding/trellis2/microsoft/TRELLIS-image-large
 # Optional (for Apple FLiTo & SHARP nodes — Apple AMLR non-commercial research license):
 pip install --no-deps "https://github.com/apple-aiml-research/ml-sharp/archive/refs/heads/main.tar.gz"
 pip install --no-deps "https://github.com/apple-aiml-research/ml-flito/archive/refs/heads/main.tar.gz"
@@ -126,7 +134,7 @@ pip install --no-deps "https://github.com/apple-aiml-research/ml-flito/archive/r
 - **[`apple-aiml-research/ml-flito`](https://github.com/apple-aiml-research/ml-flito)** (Apple AMLR Model License — **non-commercial research/testing only**) — FLiTo architecture and checkpoints (`apple/FLiTo`).
 - **[`apple-aiml-research/ml-sharp`](https://github.com/apple-aiml-research/ml-sharp)** (Apple AMLR Model License — **non-commercial research/testing only**) — SHARP monocular 3D Gaussian Splat predictor (`apple/Sharp`).
 - **[`amirhossein-razlighi/mlx3D`](https://github.com/amirhossein-razlighi/mlx3D)** (MIT) — Apple Silicon MLX + Metal differentiable 3DGS / 2DGS / MCMC engine (`GaussianModel`, `GaussianTrainer`, adaptive density control) powering `MLX3DSplatTrainer`.
-- **[`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial)** (MIT; converted weights on [`huggingface.co/appautomaton`](https://huggingface.co/appautomaton)) — Apple Silicon MLX inference pipelines for `SAM 3D Objects` (SAM License) and `HY-WorldMirror 2.0` (Tencent Hunyuan Community License) powering `MLXSpatialSAM3DObjects` and `MLXSpatialHYWorldMirror2`.
+- **[`appautomaton/mlx-spatial`](https://github.com/appautomaton/mlx-spatial)** (MIT; converted weights on [`huggingface.co/appautomaton`](https://huggingface.co/appautomaton)) — Apple Silicon MLX inference pipelines for `SAM 3D Objects` (SAM License), `TRELLIS.2-4B` (MIT), `HY-WorldMirror 2.0` (Tencent Hunyuan Community License), `MapAnything` (**CC-BY-NC-4.0 non-commercial**), and `VGGT-Omega` (Meta gated).
 - **[`justianbuilds/OpenPersonGS`](https://github.com/justianbuilds/OpenPersonGS)** (MIT) — Algorithmic inspiration for the fixed-camera 360° human self-rotation turnaround prompt, Stage 06A per-splat visibility-attribution defect surgery, Stage 06B frozen-geometry SH2 directional sheen refinement, and `0° / +18° / -15°` multi-elevation QA sweep, re-implemented from scratch in Apple Silicon MLX Metal compute kernels (`splat_refine_mlx.py`) with zero CUDA/`gsplat`.
 - **[`tazmannner/ComfyUI-H3-Splat`](https://github.com/tazmannner/ComfyUI-H3-Splat)** (MIT) — Community inspiration for the neutral-void MiniMax H3 360° orbit → 3D Gaussian Splat pipeline, adapted here into a CUDA-free Apple Silicon MLX/MPS + Depth Anything 3 workflow.
 - **[`ArthurBrussee/brush`](https://github.com/ArthurBrussee/brush)** (Apache-2.0) — Cross-platform WebGPU/Metal 3D Gaussian Splatting trainer compatible with the COLMAP + RGBA datasets exported by `AtlantisMultiViewDA3ToSplat`.
