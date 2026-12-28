@@ -1,0 +1,406 @@
+{
+  "id": "atlantis-mlx-spatial-hyworld2-mapanything",
+  "revision": 0,
+  "last_node_id": 9,
+  "last_link_id": 7,
+  "nodes": [
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -210
+      ],
+      "size": [
+        1340,
+        200
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "MLX-Spatial Scene Reconstruction: HY-WorldMirror 2.0 + MapAnything (Apple Silicon MLX)",
+      "properties": {},
+      "widgets_values": [
+        "## Scene Image(s) -> Depth, Normals & 3D Point Cloud (.ply) in Pure MLX\n- **Top branch (`MLXSpatialHYWorldMirror2`):** Tencent `HY-WorldMirror 2.0` -> depth maps, normal maps, and colored 3D point cloud `.ply` (~5s on M1 Ultra). Check Tencent Hunyuan Community License for commercial terms.\n- **Bottom branch (`MLXSpatialMapAnything` \u2014 NON-COMMERCIAL):** Meta `facebook/map-anything` (**CC-BY-NC-4.0 \u2014 Non-Commercial Only**) -> metric depth maps + fused 3D point cloud `.ply` (~2s on M1 Ultra). Bypass bottom branch for commercial projects.\n- **Min Unified RAM:** **16 GB**."
+      ]
+    },
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        140
+      ],
+      "size": [
+        320,
+        310
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            1,
+            5
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "MLXSpatialHYWorldMirror2",
+      "pos": [
+        430,
+        40
+      ],
+      "size": [
+        400,
+        230
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "depth_images",
+          "type": "IMAGE",
+          "links": [
+            2
+          ]
+        },
+        {
+          "name": "normal_images",
+          "type": "IMAGE",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "points_ply",
+          "type": "FILE_3D_SPLAT_ANY",
+          "links": [
+            4
+          ]
+        },
+        {
+          "name": "ply_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "trace_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXSpatialHYWorldMirror2"
+      },
+      "widgets_values": [
+        "hy-world-2",
+        "large",
+        true,
+        "worldbuilding/hyworld2_mlx",
+        true
+      ]
+    },
+    {
+      "id": 3,
+      "type": "PreviewImage",
+      "pos": [
+        900,
+        20
+      ],
+      "size": [
+        280,
+        220
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "title": "HY-WorldMirror 2.0 Depth",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 4,
+      "type": "PreviewImage",
+      "pos": [
+        1210,
+        20
+      ],
+      "size": [
+        280,
+        220
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "title": "HY-WorldMirror 2.0 Normals",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 5,
+      "type": "Save3D",
+      "pos": [
+        1520,
+        20
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "title": "Save HY-WorldMirror Points (.ply)",
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_SPLAT_ANY",
+          "link": 4
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "worldbuilding/hyworld2_points",
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "MLXSpatialMapAnything",
+      "pos": [
+        430,
+        340
+      ],
+      "size": [
+        400,
+        250
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "depth_images",
+          "type": "IMAGE",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "points_ply",
+          "type": "FILE_3D_SPLAT_ANY",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "ply_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "trace_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MLXSpatialMapAnything"
+      },
+      "widgets_values": [
+        "map-anything",
+        518,
+        20.0,
+        300000,
+        true,
+        "worldbuilding/mapanything_mlx",
+        true
+      ]
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "pos": [
+        900,
+        340
+      ],
+      "size": [
+        280,
+        220
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "title": "MapAnything Depth (CC-BY-NC)",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 8,
+      "type": "Save3D",
+      "pos": [
+        1210,
+        340
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "title": "Save MapAnything Points (.ply)",
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_SPLAT_ANY",
+          "link": 7
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "worldbuilding/mapanything_points",
+        ""
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "IMAGE"
+    ],
+    [
+      3,
+      2,
+      1,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      2,
+      2,
+      5,
+      0,
+      "FILE_3D_SPLAT_ANY"
+    ],
+    [
+      5,
+      1,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      6,
+      1,
+      8,
+      0,
+      "FILE_3D_SPLAT_ANY"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8,
+      "offset": [
+        40,
+        250
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -1,0 +1,476 @@
+{
+  "id": "atlantis-splat-defect-surgery-mlx",
+  "revision": 0,
+  "last_node_id": 9,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -210
+      ],
+      "size": [
+        1340,
+        200
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Stage 06A Gaussian Splat Defect Surgery + QA Sweep (MLX Metal, MIT)",
+      "properties": {},
+      "widgets_values": [
+        "## Interactive Mask-Driven Splat Surgery (Exact Visibility Attribution in MLX Metal)\n1. Load any `.ply` 3D Gaussian Splat in `Load3D` (orbit its camera to face the artifact/floater \u2014 `camera_info` is automatically wired!).\n2. Paint a mask over the defect area in `LoadImage` (right-click -> Open in MaskEditor) \u2014 or supply any `MASK`.\n3. Run with `action = highlight_preview` first to see the exact selected splats in bright magenta; dial `bad_threshold` and `keep_ratio_max`, then switch `action` to `prune`, `shrink_long_axis`, `pull_inward`, or `attenuate_opacity`.\n- **Min Unified RAM:** **8 GB** | **License:** MIT (100% original Project Atlantis Metal kernels, inspired by `justianbuilds/OpenPersonGS`)."
+      ]
+    },
+    {
+      "id": 1,
+      "type": "Load3D",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        360,
+        400
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "name": "mesh_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "normal",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "recording_video",
+          "type": "VIDEO",
+          "links": []
+        },
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "model_3d_info",
+          "type": "LOAD3D_MODEL_INFO",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Load3D"
+      },
+      "widgets_values": [
+        "none",
+        "",
+        512,
+        512
+      ]
+    },
+    {
+      "id": 2,
+      "type": "File3DToSplat",
+      "pos": [
+        450,
+        140
+      ],
+      "size": [
+        240,
+        80
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_ANY",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "File3DToSplat"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LoadImage",
+      "pos": [
+        450,
+        270
+      ],
+      "size": [
+        280,
+        280
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "title": "Defect Mask (Right-Click -> Open in MaskEditor)",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "AtlantisSplatDefectSurgery",
+      "pos": [
+        790,
+        60
+      ],
+      "size": [
+        420,
+        440
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 2
+        },
+        {
+          "name": "defect_mask",
+          "type": "MASK",
+          "link": 4
+        },
+        {
+          "name": "protect_mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "shape": 7,
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": [
+            6,
+            7
+          ]
+        },
+        {
+          "name": "preview_image",
+          "type": "IMAGE",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "affected_count",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisSplatDefectSurgery"
+      },
+      "widgets_values": [
+        "highlight_preview",
+        0.25,
+        0.35,
+        0.5,
+        512,
+        512,
+        0.0,
+        0.0,
+        1.0,
+        35.0,
+        "#000000"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "PreviewImage",
+      "pos": [
+        1280,
+        40
+      ],
+      "size": [
+        340,
+        340
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "title": "Surgery Highlight / Result Preview",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 6,
+      "type": "AtlantisSplatQASweep",
+      "pos": [
+        1280,
+        430
+      ],
+      "size": [
+        340,
+        270
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sweep_images",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "contact_sheet",
+          "type": "IMAGE",
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "qa_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisSplatQASweep"
+      },
+      "widgets_values": [
+        512,
+        512,
+        8,
+        "0, 18, -15",
+        1.0,
+        35.0,
+        1.0,
+        "#808080"
+      ]
+    },
+    {
+      "id": 7,
+      "type": "SplatToFile3D",
+      "pos": [
+        1680,
+        80
+      ],
+      "size": [
+        240,
+        90
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model_3d",
+          "type": "FILE_3D_SPLAT_ANY",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SplatToFile3D"
+      },
+      "widgets_values": [
+        "ply"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "PreviewImage",
+      "pos": [
+        1680,
+        430
+      ],
+      "size": [
+        440,
+        270
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "title": "Post-Surgery QA Contact Sheet",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 8
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      6,
+      2,
+      0,
+      "FILE_3D_ANY"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "SPLAT"
+    ],
+    [
+      3,
+      1,
+      4,
+      4,
+      3,
+      "LOAD3D_CAMERA"
+    ],
+    [
+      4,
+      3,
+      1,
+      4,
+      1,
+      "MASK"
+    ],
+    [
+      5,
+      4,
+      1,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      4,
+      0,
+      6,
+      0,
+      "SPLAT"
+    ],
+    [
+      7,
+      4,
+      0,
+      7,
+      0,
+      "SPLAT"
+    ],
+    [
+      8,
+      6,
+      1,
+      8,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.78,
+      "offset": [
+        40,
+        250
+      ]
+    }
+  },
+  "version": 0.4
+}

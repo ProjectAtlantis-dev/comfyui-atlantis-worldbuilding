@@ -67,6 +67,11 @@ All nodes and workflows run on **Apple Silicon Macs (M1, M2, M3, M4, M5 — Pro,
 | `GameAsset_2_Vehicle_Prompt_or_Photo_to_Rigged_Animated_LOD_GLB.json` | **1-Click Game Vehicle (Cars, Tanks, Helis, Planes, Drones):** Prompt OR Photo → BiRefNet → `MLX-Spatial SAM 3D Objects` → Rigid Vehicle Auto-Rig & Drive/Rotor/Turret Animation (`.glb`) + Multi-Part Outliner `.glb` + `LOD0–LOD2` & Collision | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (optional for prompt mode), `mlx-spatial` | **32 GB** (`16 GB` photo mode) | Apache-2.0 (Qwen, SAM 2.1) + SAM License (SAM 3D) + MIT (Vehicle Rig, LODs) |
 | `GameAsset_3_Object_or_Prop_Prompt_or_Photo_to_Optimized_LOD_GLB.json` | **1-Click Game Prop/Object:** Prompt OR Photo → BiRefNet → `MLX-Spatial SAM 3D Objects` → Multi-Part Outliner `.glb` + `LOD0–LOD2` & Convex Collision (`UCX_` / `-convcolonly`) | [`comfyui-mlx-vision`](https://github.com/ProjectAtlantis-dev/comfyui-mlx-vision) (optional for prompt mode), `mlx-spatial` | **32 GB** (`16 GB` photo mode) | Apache-2.0 (Qwen, SAM 2.1) + SAM License (SAM 3D) + MIT (Part Seg, LODs) |
 | `3D_OpenPersonGS_Human_Turnaround_and_MLX_Refine.json` | Human portrait → Fixed-camera 360° self-rotation MiniMax H3 MLX turnaround → BiRefNet + DA3 Multiview → **Stage 05 `MLX3D` Full Unfrozen 3DGS Training** → **Stage 06B MLX Metal SH2 Sheen Refine (`11×11` Gaussian SSIM)** → **Multi-Elevation QA Contact Sheet (`0° / +18° / -15°`)** + `.ply` & `.glb` | [`ComfyUI-MiniMax-H3-MLX`](https://github.com/ProjectAtlantis-dev/ComfyUI-MiniMax-H3-MLX) (`minimax-h3-mac`), `mlx3d` | **64 GB** (`48 GB` w/ `stream_blocks`; Stage 05/06/QA alone: **16 GB**) | MiniMax H3 Community + Apache-2.0 (DA3) + MIT (`mlx3D`, BiRefNet & MLX Stage 06) |
+| `3D_Splat_Defect_Surgery_and_QA_MLX.json` | Load any `.ply` splat + painted defect mask → `AtlantisSplatDefectSurgery` (Stage 06A visibility attribution highlight/prune/shrink/pull) → `AtlantisSplatQASweep` → cleaned `.ply` | None (this pack + ComfyUI built-ins) | **8 GB** | MIT (Original Project Atlantis Metal kernels) — Commercial-Safe |
+| `3D_MLX_Spatial_TRELLIS2_Image_to_PBR_GLB.json` | Single image → BiRefNet → `MLXSpatialTRELLIS2` (pure MLX + Metal `SpatialKit` PBR `.glb`) → `AtlantisLODAndCollision` (`LOD0–LOD2` + collision) | `mlx-spatial` (`main`) | **32 GB** | MIT (`mlx-spatial` + `microsoft/TRELLIS.2-4B`) — Commercial-Safe |
+| `3D_MLX_Spatial_HYWorldMirror2_and_MapAnything_Scene.json` | Scene image(s) → `MLXSpatialHYWorldMirror2` (depth, normals, `.ply`) + optional `MLXSpatialMapAnything` (metric depth + `.ply`) | `mlx-spatial` | **16 GB** | Tencent Hunyuan Community (`HY-WorldMirror 2.0`); **CC-BY-NC-4.0 Non-Commercial** (`MapAnything`) |
+| `3D_MLX_Spatial_VGGT_Omega_to_MLX3D_Splat.json` | Multi-view frames → `MLXSpatialVGGTOmega` (`int8` MLX → `scene.glb` + COLMAP) → `MLX3DSplatTrainer` (Stage 05 unfrozen 3DGS) → `AtlantisSplatQASweep` | `mlx-spatial` (`main`), `mlx3d` | **24 GB** (`int8`) | MIT (`mlx-spatial`, `mlx3D`) + Meta gated (`VGGT-Omega`) |
+| `3D_World_Biome_PBR_Blend_and_Prop_Scatter_Scene.json` | Two surface photos → `MLXComfyTatamiPBR` → `AtlantisTerrainErosionAndBiomes` → `AtlantisPBRMaterialBlend` + `AtlantisSceneScatter` (Poisson props on terrain) → unified scene `.glb` | None (this pack + ComfyUI built-ins) | **24 GB** (`16 GB` at 4-bit) | Apache-2.0 (`Comfy-Tatami`) + MIT — Commercial-Safe |
 | `3D_Brush_Trained_Splat_to_GLB.json` | Load Metal-trained Brush `.ply` (`Load3D`) → `File3DToSplat` → 360° Turntable Video + `SplatToMesh` → LODs/Collision `.glb` | External [`ArthurBrussee/brush`](https://github.com/ArthurBrussee/brush) CLI to train `.ply` (graph itself: none) | **16 GB** | Apache-2.0 (`ArthurBrussee/brush`) — Commercial-Safe |
 | `3D_Mesh_Auto_Part_Segmentation_GLB.json` | Load any `.glb` → `AtlantisMeshPartSegmenter` (SAM 2.1 MPS + Geometric + optional Qwen3-VL naming) → Multi-Node Assembled `.glb` + Color Preview | None (this pack + ComfyUI built-ins; optional `mlx-vlm` for Qwen3-VL naming) | **16 GB** (Geometric/SAM2) / **24 GB** (w/ Qwen3-VL) | Apache-2.0 (SAM 2.1 & Qwen3-VL) + MIT — Commercial-Safe |
 | `3D_Vehicle_AutoRig_and_Wheel_Animation_GLB.json` | Load any vehicle `.glb` → `AtlantisVehicleAutoRig` → Rigid `Chassis -> Steer -> Wheel_*` `.glb` + Rolling/Steering Test Animation | None (this pack + ComfyUI built-ins) | **8 GB** | MIT (Original Project Atlantis code) — Commercial-Safe |
@@ -116,13 +121,33 @@ pip install --no-deps mflux
 pip install mlx3d scipy plyfile pygltflib
 # Optional — for MLX-Spatial nodes (SAM 3D Objects, TRELLIS.2 MLX, HY-WorldMirror 2.0, MapAnything, VGGT-Omega):
 pip install --ignore-requires-python "https://github.com/appautomaton/mlx-spatial/archive/refs/heads/main.tar.gz"
-# Optional — TRELLIS.2 MLX also reads microsoft/TRELLIS-image-large's sparse-structure decoder:
-# hf download microsoft/TRELLIS.2-4B --local-dir models/worldbuilding/trellis2
-# hf download microsoft/TRELLIS-image-large ckpts/ss_dec_conv3d_16l8_fp16.json ckpts/ss_dec_conv3d_16l8_fp16.safetensors --local-dir models/worldbuilding/trellis2/microsoft/TRELLIS-image-large
 # Optional (for Apple FLiTo & SHARP nodes — Apple AMLR non-commercial research license):
 pip install --no-deps "https://github.com/apple-aiml-research/ml-sharp/archive/refs/heads/main.tar.gz"
 pip install --no-deps "https://github.com/apple-aiml-research/ml-flito/archive/refs/heads/main.tar.gz"
 ```
+
+### Model Weights Quick-Download Cheatsheet (`ComfyUI/models/worldbuilding/`)
+
+```bash
+# SAM 3D Objects (MLX, SAM License):
+hf download appautomaton/sam-3d-objects-mlx --local-dir models/worldbuilding/sam-3d-objects-mlx
+
+# TRELLIS.2-4B (MLX, MIT Commercial-Safe) + shared sparse-structure decoder + DINOv3:
+hf download microsoft/TRELLIS.2-4B --local-dir models/worldbuilding/trellis2
+hf download microsoft/TRELLIS-image-large ckpts/ss_dec_conv3d_16l8_fp16.json ckpts/ss_dec_conv3d_16l8_fp16.safetensors --local-dir models/worldbuilding/trellis2/microsoft/TRELLIS-image-large
+hf download facebook/dinov3-vitl16-pretrain-lvd1689m config.json model.safetensors --local-dir models/worldbuilding/hairdeck/dinov3_vitl16
+
+# HY-WorldMirror 2.0 (MLX):
+hf download tencent/HY-World-2.0 --include "HY-WorldMirror-2.0/*" --local-dir models/worldbuilding/hy-world-2
+
+# MapAnything (MLX, CC-BY-NC-4.0 Non-Commercial):
+hf download facebook/map-anything --local-dir models/worldbuilding/map-anything
+
+# HairDeck (MPS, Apache-2.0 Commercial-Safe):
+hf download hyz317/HairDeck --local-dir models/worldbuilding/hairdeck
+```
+
+> **Apple M1 Ultra Note (`SplatToMesh`):** On macOS M1 Ultra, older unpatched ComfyUI builds can hit `AGXMetalG13X Unsupported i64 atomic operation` inside `comfy_extras/nodes_gaussian_splat.py:_clean_components`. Routing MPS to ComfyUI's built-in SciPy path (`if device.type != "mps"`) fixes it cleanly with identical output.
 
 ## Credits & Upstream Licenses
 
