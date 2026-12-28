@@ -29,7 +29,15 @@ from .mlx_spatial_nodes import (
     run_mlx_spatial_trellis2,
     run_mlx_spatial_vggt_omega,
 )
+from .openpersongs_mlx import (
+    run_openpersongs_multiview_register_gate,
+    run_openpersongs_offline_viewer_export,
+    run_openpersongs_studio_detail_mlx,
+    run_openpersongs_turnaround_dewarp,
+    run_openpersongs_turntable_calibrate,
+)
 from .splat_refine_mlx import (
+    MLX3D_QUALITY_PRESETS,
     MLX3D_TRAIN_METHODS,
     SURGERY_ACTIONS,
     run_mlx3d_splat_train,
@@ -1815,6 +1823,11 @@ class AtlantisSplatQASweep(IO.ComfyNode):
                 IO.Float.Input("fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
                 IO.Float.Input("splat_scale", default=1.0, min=0.1, max=4.0, step=0.05),
                 IO.Color.Input("background", default="#808080"),
+                IO.Combo.Input("sweep_mode", options=["quick", "full_1080"], default="quick", optional=True, tooltip="quick = 24 views (8 yaws x 3 pitches); full_1080 = OpenPersonGS certified 1,080-view (360 deg x 3 pitches) floater & border audit."),
+                IO.Float.Input("seam_gap_start_deg", default=0.0, min=-360.0, max=360.0, step=0.5, optional=True, tooltip="Start yaw (deg) of calibrated open-arc seam gap for 0.5-deg continuity motion probe."),
+                IO.Float.Input("seam_gap_end_deg", default=0.0, min=-360.0, max=360.0, step=0.5, optional=True, tooltip="End yaw (deg) of calibrated open-arc seam gap (leave equal to start to skip)."),
+                IO.Int.Input("alpha_cutoff_byte", default=117, min=1, max=254, step=1, optional=True, tooltip="Alpha cutoff (0-255, OpenPersonGS default 117) for silhouette/floater/border detection."),
+                IO.Splat.Input("before_splat", optional=True, tooltip="Optional baseline A SPLAT for exact same-camera A|B comparison frames & alert diff."),
             ],
             outputs=[
                 IO.Image.Output(display_name="sweep_images"),
@@ -1835,6 +1848,11 @@ class AtlantisSplatQASweep(IO.ComfyNode):
         fov_deg: float,
         splat_scale: float,
         background: str,
+        sweep_mode: str = "quick",
+        seam_gap_start_deg: float = 0.0,
+        seam_gap_end_deg: float = 0.0,
+        alpha_cutoff_byte: int = 117,
+        before_splat: Types.SPLAT | None = None,
     ) -> IO.NodeOutput:
         sweep, sheet, report = run_splat_qa_sweep_mlx(
             splat=splat,
@@ -1846,6 +1864,11 @@ class AtlantisSplatQASweep(IO.ComfyNode):
             fov_deg=fov_deg,
             splat_scale=splat_scale,
             background=background,
+            sweep_mode=sweep_mode,
+            before_splat=before_splat,
+            seam_gap_start_deg=seam_gap_start_deg,
+            seam_gap_end_deg=seam_gap_end_deg,
+            alpha_cutoff_byte=alpha_cutoff_byte,
         )
         return IO.NodeOutput(sweep, sheet, report)
 
@@ -1868,7 +1891,7 @@ class MLX3DSplatTrainer(IO.ComfyNode):
                 IO.Combo.Input("method", options=MLX3D_TRAIN_METHODS, default="vanilla", tooltip="vanilla = standard 3DGS; 2dgs = flat surfel disks (cleaner mesh extraction); mcmc = stochastic relocation."),
                 IO.Int.Input("steps", default=1500, min=50, max=30000, step=50),
                 IO.Int.Input("sh_degree", default=3, min=0, max=3, step=1),
-                IO.Int.Input("max_gaussians", default=150000, min=5000, max=1000000, step=5000),
+                IO.Int.Input("max_gaussians", default=150000, min=5000, max=2000000, step=5000),
                 IO.Float.Input("lambda_dssim", default=0.2, min=0.0, max=0.8, step=0.05),
                 IO.Combo.Input("alpha_mode", options=["transparent", "masked"], default="transparent", tooltip="transparent supervises silhouette alpha for clean cutouts; masked ignores background pixels."),
                 IO.Float.Input("lambda_alpha", default=1.0, min=0.0, max=5.0, step=0.1),
@@ -1878,16 +1901,17 @@ class MLX3DSplatTrainer(IO.ComfyNode):
                 IO.Int.Input("densify_from", default=200, min=20, max=10000, step=20),
                 IO.Int.Input("densify_until", default=1200, min=0, max=25000, step=50),
                 IO.Int.Input("densify_every", default=100, min=25, max=1000, step=25),
-                IO.Int.Input("max_views", default=20, min=1, max=64, step=1),
+                IO.Int.Input("max_views", default=20, min=1, max=120, step=1),
                 IO.Int.Input("max_resolution", default=512, min=128, max=1024, step=64),
                 IO.Float.Input("orbit_pitch_deg", default=0.0, min=-85.0, max=85.0, step=1.0),
                 IO.Float.Input("orbit_distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
                 IO.Float.Input("orbit_fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
                 IO.Boolean.Input("low_memory", default=False, tooltip="Cap MLX cache after densification events for 16 GB Macs."),
-                IO.Splat.Input("init_splat", optional=True, tooltip="Optional initial SPLAT (e.g. from AtlantisMultiViewDA3ToSplat) to warm-start instead of COLMAP points3D.txt."),
+                IO.Splat.Input("init_splat", optional=True, tooltip="Optional initial SPLAT (e.g. from OpenPersonGSTurntableCalibrate or AtlantisMultiViewDA3ToSplat) to warm-start."),
                 IO.Image.Input("target_images", optional=True, tooltip="Optional multi-view RGB images when colmap_dataset_dir is blank."),
                 IO.Mask.Input("target_masks", optional=True, tooltip="Optional foreground masks matching target_images."),
                 IO.Load3DCamera.Input("camera_info", optional=True, tooltip="Optional camera or camera list matching target_images."),
+                IO.Combo.Input("quality_preset", options=list(MLX3D_QUALITY_PRESETS.keys()), default="custom", optional=True, tooltip="OpenPersonGS hardware-verified quality presets (custom uses manual sliders; openpersongs_v2_studio = 1024px, 10K steps, 60 views, 1.65M SH2)."),
             ],
             outputs=[
                 IO.Splat.Output(display_name="splat"),
@@ -1925,6 +1949,7 @@ class MLX3DSplatTrainer(IO.ComfyNode):
         target_images: torch.Tensor | None = None,
         target_masks: torch.Tensor | None = None,
         camera_info: Any = None,
+        quality_preset: str = "custom",
     ) -> IO.NodeOutput:
         splat, preview, init_psnr, final_psnr, report = run_mlx3d_splat_train(
             colmap_dataset_dir=colmap_dataset_dir,
@@ -1933,6 +1958,7 @@ class MLX3DSplatTrainer(IO.ComfyNode):
             target_masks=target_masks,
             camera_info=camera_info,
             method=method,
+            quality_preset=quality_preset,
             steps=steps,
             sh_degree=sh_degree,
             max_gaussians=max_gaussians,
@@ -2262,6 +2288,342 @@ class MLXSpatialVGGTOmega(IO.ComfyNode):
         return IO.NodeOutput(glb_f3d, ply_f3d, colmap_dir, trace)
 
 
+class OpenPersonGSTurnaroundDewarp(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="OpenPersonGSTurnaroundDewarp",
+            display_name="OpenPersonGS Turnaround Limb Dewarp (MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon Stage 04 non-rigid turnaround stabilization (methodology credited to "
+                "justianbuilds/OpenPersonGS, MIT): stabilizes ankle lateral sway, vertical sole bobbing, "
+                "and upper-body high-frequency jitter using bidirectional DIS optical flow before 3DGS training, "
+                "eliminating horizontal leg slicing and doubled heels."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Full-frame turnaround video frames (preserving optical center)."),
+                IO.Mask.Input("masks", tooltip="Foreground alpha masks matching images (e.g. from RemoveBackground / BiRefNet)."),
+                IO.Float.Input("dewarp_strength", default=0.85, min=0.0, max=1.0, step=0.05),
+                IO.Float.Input("lower_body_split", default=0.58, min=0.35, max=0.85, step=0.02, tooltip="Vertical body fraction where lower-body/ankle stabilization ramps in."),
+                IO.Int.Input("smooth_window", default=9, min=3, max=25, step=2),
+                IO.Boolean.Input("enable_upper_dis_flow", default=True, tooltip="Apply smooth low-frequency bidirectional DIS flow jitter damping on the upper body."),
+                IO.Float.Input("max_shift_px", default=24.0, min=2.0, max=80.0, step=2.0),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="dewarped_images"),
+                IO.Mask.Output(display_name="dewarped_masks"),
+                IO.Image.Output(display_name="before_after_preview"),
+                IO.String.Output(display_name="dewarp_report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        images: torch.Tensor,
+        masks: torch.Tensor,
+        dewarp_strength: float,
+        lower_body_split: float,
+        smooth_window: int,
+        enable_upper_dis_flow: bool,
+        max_shift_px: float,
+    ) -> IO.NodeOutput:
+        out_imgs, out_msks, preview, report = run_openpersongs_turnaround_dewarp(
+            images=images,
+            masks=masks,
+            dewarp_strength=dewarp_strength,
+            lower_body_split=lower_body_split,
+            smooth_window=smooth_window,
+            enable_upper_dis_flow=enable_upper_dis_flow,
+            max_shift_px=max_shift_px,
+        )
+        return IO.NodeOutput(out_imgs, out_msks, preview, report)
+
+
+class OpenPersonGSTurntableCalibrate(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="OpenPersonGSTurntableCalibrate",
+            display_name="OpenPersonGS Open-Arc Calibrate & Hull (MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon Stage 02-03 open-arc turntable calibration, camera_check numerical audit, "
+                "and multi-view silhouette Visual Hull carving (methodology credited to justianbuilds/OpenPersonGS, MIT): "
+                "keeps real open-arc spans (e.g. 342 deg) instead of forcing broken 360-deg closure, exports a clean "
+                "COLMAP+RGBA dataset + Visual Hull surfel SPLAT for MLX3DSplatTrainer, and outputs the seam-gap range."
+            ),
+            inputs=[
+                IO.Image.Input("images", tooltip="Full-frame turnaround images (optionally stabilized by OpenPersonGSTurnaroundDewarp)."),
+                IO.Mask.Input("masks", tooltip="Foreground alpha masks matching images."),
+                IO.Int.Input("train_views", default=60, min=8, max=120, step=2),
+                IO.Int.Input("holdout_views", default=12, min=0, max=32, step=2),
+                IO.Int.Input("work_height", default=576, min=256, max=1024, step=64),
+                IO.Float.Input("fov_deg", default=32.0, min=12.0, max=75.0, step=1.0),
+                IO.Float.Input("pitch_deg", default=0.0, min=-45.0, max=45.0, step=1.0),
+                IO.Int.Input("hull_grid_xz", default=56, min=24, max=128, step=4),
+                IO.Int.Input("hull_grid_y", default=96, min=32, max=192, step=8),
+                IO.Float.Input("hull_alpha_threshold", default=0.45, min=0.1, max=0.9, step=0.05),
+                IO.Float.Input("hull_min_view_ratio", default=0.88, min=0.5, max=1.0, step=0.02),
+                IO.Int.Input("max_init_gaussians", default=120000, min=5000, max=300000, step=5000),
+                IO.Boolean.Input("allow_open_arc", default=True, tooltip="Keep true open-arc angular span (recommended by OpenPersonGS) instead of stretching to 360 deg."),
+                IO.String.Input("dataset_prefix", default="openpersongs_colmap"),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="init_splat"),
+                IO.String.Output(display_name="colmap_dataset_dir"),
+                IO.Image.Output(display_name="selected_images"),
+                IO.Mask.Output(display_name="selected_masks"),
+                IO.Float.Output(display_name="seam_gap_start_deg"),
+                IO.Float.Output(display_name="seam_gap_end_deg"),
+                IO.String.Output(display_name="camera_check_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        images: torch.Tensor,
+        masks: torch.Tensor,
+        train_views: int,
+        holdout_views: int,
+        work_height: int,
+        fov_deg: float,
+        pitch_deg: float,
+        hull_grid_xz: int,
+        hull_grid_y: int,
+        hull_alpha_threshold: float,
+        hull_min_view_ratio: float,
+        max_init_gaussians: int,
+        allow_open_arc: bool,
+        dataset_prefix: str,
+    ) -> IO.NodeOutput:
+        splat, ds_dir, sel_imgs, sel_msks, g_start, g_end, report = run_openpersongs_turntable_calibrate(
+            images=images,
+            masks=masks,
+            train_views=train_views,
+            holdout_views=holdout_views,
+            work_height=work_height,
+            fov_deg=fov_deg,
+            pitch_deg=pitch_deg,
+            hull_grid_xz=hull_grid_xz,
+            hull_grid_y=hull_grid_y,
+            hull_alpha_threshold=hull_alpha_threshold,
+            hull_min_view_ratio=hull_min_view_ratio,
+            max_init_gaussians=max_init_gaussians,
+            allow_open_arc=allow_open_arc,
+            dataset_prefix=dataset_prefix,
+        )
+        return IO.NodeOutput(splat, ds_dir, sel_imgs, sel_msks, g_start, g_end, report)
+
+
+class OpenPersonGSMultiViewRegisterGate(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="OpenPersonGSMultiViewRegisterGate",
+            display_name="OpenPersonGS Multi-View Register Gate (MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Stage 05 geometry-guided multi-view candidate registration and 6-metric quality gate "
+                "(credited to justianbuilds/OpenPersonGS, MIT): aligns refined/inpainted elevated views "
+                "to base PLY guides via rigid scale/translation + bidirectional DIS optical flow, rejecting "
+                "misaligned or drifted candidates before training."
+            ),
+            inputs=[
+                IO.Image.Input("base_guide_images", tooltip="Guide renders from accepted base SPLAT."),
+                IO.Mask.Input("base_guide_masks", tooltip="Foreground alpha masks of the base guide renders."),
+                IO.Image.Input("candidate_images", tooltip="Refined/inpainted candidate detail images."),
+                IO.Mask.Input("candidate_masks", tooltip="Foreground alpha masks of the candidate images."),
+                IO.Float.Input("min_initial_iou", default=0.68, min=0.0, max=1.0, step=0.02),
+                IO.Float.Input("min_aligned_iou", default=0.83, min=0.0, max=1.0, step=0.02),
+                IO.Float.Input("max_mean_gray_diff", default=50.0, min=5.0, max=255.0, step=2.0),
+                IO.Float.Input("min_reliable_area", default=0.54, min=0.0, max=1.0, step=0.02),
+                IO.Float.Input("min_width_ratio", default=0.67, min=0.2, max=1.0, step=0.02),
+                IO.Float.Input("max_width_ratio", default=1.32, min=1.0, max=2.5, step=0.02),
+                IO.Float.Input("max_median_flow_1024", default=16.0, min=1.0, max=64.0, step=1.0),
+                IO.Float.Input("flow_warp_strength", default=0.75, min=0.0, max=1.0, step=0.05),
+            ],
+            outputs=[
+                IO.Image.Output(display_name="accepted_images"),
+                IO.Mask.Output(display_name="accepted_masks"),
+                IO.Image.Output(display_name="audit_preview"),
+                IO.Int.Output(display_name="accepted_count"),
+                IO.String.Output(display_name="registration_report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        base_guide_images: torch.Tensor,
+        base_guide_masks: torch.Tensor,
+        candidate_images: torch.Tensor,
+        candidate_masks: torch.Tensor,
+        min_initial_iou: float,
+        min_aligned_iou: float,
+        max_mean_gray_diff: float,
+        min_reliable_area: float,
+        min_width_ratio: float,
+        max_width_ratio: float,
+        max_median_flow_1024: float,
+        flow_warp_strength: float,
+    ) -> IO.NodeOutput:
+        acc_i, acc_m, prev, count, rep = run_openpersongs_multiview_register_gate(
+            base_guide_images=base_guide_images,
+            base_guide_masks=base_guide_masks,
+            candidate_images=candidate_images,
+            candidate_masks=candidate_masks,
+            min_initial_iou=min_initial_iou,
+            min_aligned_iou=min_aligned_iou,
+            max_mean_gray_diff=max_mean_gray_diff,
+            min_reliable_area=min_reliable_area,
+            min_width_ratio=min_width_ratio,
+            max_width_ratio=max_width_ratio,
+            max_median_flow_1024=max_median_flow_1024,
+            flow_warp_strength=flow_warp_strength,
+        )
+        return IO.NodeOutput(acc_i, acc_m, prev, count, rep)
+
+
+class OpenPersonGSStudioDetailMLX(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="OpenPersonGSStudioDetailMLX",
+            display_name="OpenPersonGS Studio Detail Skin/Hair (MLX, MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Apple Silicon MLX/Metal Stage 06 Studio V2 detail passes (methodology credited to "
+                "justianbuilds/OpenPersonGS, MIT): (1) skin_micro_texture transfers high-frequency "
+                "surface skin detail (RGB - GaussianBlur(sigma=1.75)) onto unoccluded splats without "
+                "baking shadows; (2) hair_strand_splats places anisotropic structure-tensor hair strand "
+                "splats and multi-view votes against foreground silhouettes to prune floaters."
+            ),
+            inputs=[
+                IO.Splat.Input("splat"),
+                IO.Combo.Input("mode", options=["skin_micro_texture", "hair_strand_splats"], default="skin_micro_texture"),
+                IO.Image.Input("reference_image", tooltip="High-resolution reference view (e.g. source photo or curated back hair view)."),
+                IO.Mask.Input("zone_mask", tooltip="Skin mask (for skin_micro_texture) or hair mask (for hair_strand_splats)."),
+                IO.Float.Input("yaw_deg", default=0.0, min=-360.0, max=360.0, step=1.0),
+                IO.Float.Input("pitch_deg", default=0.0, min=-85.0, max=85.0, step=1.0),
+                IO.Float.Input("distance_mult", default=1.0, min=0.25, max=4.0, step=0.05),
+                IO.Float.Input("fov_deg", default=35.0, min=10.0, max=110.0, step=1.0),
+                IO.Float.Input("detail_strength", default=0.70, min=0.0, max=1.5, step=0.05),
+                IO.Float.Input("sigma_blur", default=1.75, min=0.5, max=5.0, step=0.05, tooltip="Gaussian blur sigma for skin high-frequency separation (OpenPersonGS default: 1.75)."),
+                IO.Float.Input("target_hf_std", default=1.54, min=0.2, max=4.0, step=0.05, tooltip="Target skin micro-texture std (OpenPersonGS V2 benchmark: 1.54)."),
+                IO.Float.Input("strand_density", default=1.0, min=0.25, max=3.0, step=0.25),
+                IO.Float.Input("strand_aspect", default=4.5, min=1.5, max=10.0, step=0.5),
+                IO.Mask.Input("protect_mask", optional=True, tooltip="Optional mask protecting eyes/lips/face from edits or piercing strands."),
+                IO.Load3DCamera.Input("camera_info", optional=True),
+                IO.String.Input("colmap_dataset_dir", default="", optional=True, tooltip="Optional calibrated COLMAP dataset dir for multi-view hair strand silhouette voting."),
+            ],
+            outputs=[
+                IO.Splat.Output(display_name="refined_splat"),
+                IO.Image.Output(display_name="before_after_ref"),
+                IO.String.Output(display_name="detail_report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        splat: Types.SPLAT,
+        mode: str,
+        reference_image: torch.Tensor,
+        zone_mask: torch.Tensor,
+        yaw_deg: float,
+        pitch_deg: float,
+        distance_mult: float,
+        fov_deg: float,
+        detail_strength: float,
+        sigma_blur: float,
+        target_hf_std: float,
+        strand_density: float,
+        strand_aspect: float,
+        protect_mask: torch.Tensor | None = None,
+        camera_info: Any = None,
+        colmap_dataset_dir: str = "",
+    ) -> IO.NodeOutput:
+        out_splat, preview, report = run_openpersongs_studio_detail_mlx(
+            splat=splat,
+            mode=mode,
+            reference_image=reference_image,
+            zone_mask=zone_mask,
+            protect_mask=protect_mask,
+            yaw_deg=yaw_deg,
+            pitch_deg=pitch_deg,
+            distance_mult=distance_mult,
+            fov_deg=fov_deg,
+            camera_info=camera_info,
+            colmap_dataset_dir=colmap_dataset_dir,
+            detail_strength=detail_strength,
+            sigma_blur=sigma_blur,
+            target_hf_std=target_hf_std,
+            strand_density=strand_density,
+            strand_aspect=strand_aspect,
+        )
+        return IO.NodeOutput(out_splat, preview, report)
+
+
+class OpenPersonGSOfflineViewerExport(IO.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="OpenPersonGSOfflineViewerExport",
+            display_name="OpenPersonGS Offline WebGL Viewer Export (MIT)",
+            category="worldbuilding/atlantis",
+            description=(
+                "Stage 08 self-contained single-file offline interactive WebGL2 Gaussian Splatting HTML viewer "
+                "(inspired by justianbuilds/OpenPersonGS viewer/build.py, MIT): zero external network requests, "
+                "embeds gzipped splats + optional A/B baseline + source photo overlay, with live A/B toggle, "
+                "G (SH2 sheen vs SH0), I (source photo), T (pitch presets), Space (orbit), and SHA-256 verification."
+            ),
+            inputs=[
+                IO.Splat.Input("splat", tooltip="Final refined SPLAT (Model B)."),
+                IO.String.Input("title", default="OpenPersonGS · Apple Silicon MLX Viewer"),
+                IO.String.Input("label_a", default="Baseline A"),
+                IO.String.Input("label_b", default="Refined B (SH2)"),
+                IO.Color.Input("background", default="#2b282a"),
+                IO.Int.Input("max_viewer_splats", default=350000, min=5000, max=1650000, step=10000),
+                IO.String.Input("filename_prefix", default="openpersongs_viewer"),
+                IO.Splat.Input("before_splat", optional=True, tooltip="Optional Baseline A SPLAT for instant same-camera A/B comparison."),
+                IO.Image.Input("reference_image", optional=True, tooltip="Optional source input photo for the 'I' overlay toggle."),
+            ],
+            outputs=[
+                IO.String.Output(display_name="viewer_html_path"),
+                IO.String.Output(display_name="export_report_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        splat: Types.SPLAT,
+        title: str,
+        label_a: str,
+        label_b: str,
+        background: str,
+        max_viewer_splats: int,
+        filename_prefix: str,
+        before_splat: Types.SPLAT | None = None,
+        reference_image: torch.Tensor | None = None,
+    ) -> IO.NodeOutput:
+        html_path, report = run_openpersongs_offline_viewer_export(
+            splat=splat,
+            before_splat=before_splat,
+            reference_image=reference_image,
+            title=title,
+            label_a=label_a,
+            label_b=label_b,
+            background_hex=background,
+            max_viewer_splats=max_viewer_splats,
+            filename_prefix=filename_prefix,
+        )
+        return IO.NodeOutput(html_path, report)
+
+
 class AtlantisWorldbuildingExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[IO.ComfyNode]]:
@@ -2296,6 +2658,11 @@ class AtlantisWorldbuildingExtension(ComfyExtension):
             MLXSpatialTRELLIS2,
             MLXSpatialMapAnything,
             MLXSpatialVGGTOmega,
+            OpenPersonGSTurnaroundDewarp,
+            OpenPersonGSTurntableCalibrate,
+            OpenPersonGSMultiViewRegisterGate,
+            OpenPersonGSStudioDetailMLX,
+            OpenPersonGSOfflineViewerExport,
         ]
 
 

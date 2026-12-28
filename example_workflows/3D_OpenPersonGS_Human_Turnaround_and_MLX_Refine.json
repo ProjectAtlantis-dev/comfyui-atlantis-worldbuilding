@@ -1,15 +1,15 @@
 {
-  "id": "atlantis-openpersongs-mlx-turnaround-refine",
+  "id": "openpersongs-mlx-full-8stage-parity",
   "revision": 0,
   "last_node_id": 24,
-  "last_link_id": 32,
+  "last_link_id": 36,
   "nodes": [
     {
       "id": 1,
       "type": "LoadImage",
       "pos": [
         40,
-        120
+        140
       ],
       "size": [
         320,
@@ -24,8 +24,9 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
+            1,
             2,
-            3
+            34
           ]
         },
         {
@@ -47,7 +48,7 @@
       "type": "LoadBackgroundRemovalModel",
       "pos": [
         40,
-        500
+        520
       ],
       "size": [
         320,
@@ -62,8 +63,8 @@
           "name": "bg_model",
           "type": "BACKGROUND_REMOVAL",
           "links": [
-            1,
-            13
+            3,
+            12
           ]
         }
       ],
@@ -92,12 +93,12 @@
         {
           "name": "bg_removal_model",
           "type": "BACKGROUND_REMOVAL",
-          "link": 1
+          "link": 3
         },
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 2
+          "link": 1
         }
       ],
       "outputs": [
@@ -118,11 +119,11 @@
       "type": "AtlantisOrbitSubjectPrep",
       "pos": [
         720,
-        120
+        140
       ],
       "size": [
         340,
-        230
+        220
       ],
       "flags": {},
       "order": 3,
@@ -131,26 +132,25 @@
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 3
+          "link": 2
         },
         {
           "name": "foreground_mask",
           "type": "MASK",
-          "shape": 7,
           "link": 4
         }
       ],
       "outputs": [
         {
-          "name": "orbit_image",
+          "name": "prepared_image",
           "type": "IMAGE",
           "links": [
-            8,
-            9
+            5,
+            6
           ]
         },
         {
-          "name": "alpha_mask",
+          "name": "prepared_mask",
           "type": "MASK",
           "links": []
         },
@@ -158,14 +158,14 @@
           "name": "width",
           "type": "INT",
           "links": [
-            6
+            7
           ]
         },
         {
           "name": "height",
           "type": "INT",
           "links": [
-            7
+            8
           ]
         }
       ],
@@ -173,9 +173,9 @@
         "Node name for S&R": "AtlantisOrbitSubjectPrep"
       },
       "widgets_values": [
-        768,
-        768,
-        0.78,
+        576,
+        1024,
+        0.82,
         0.5,
         1
       ]
@@ -185,11 +185,11 @@
       "type": "MiniMaxH3MLXLoader",
       "pos": [
         720,
-        410
+        420
       ],
       "size": [
-        420,
-        330
+        340,
+        150
       ],
       "flags": {},
       "order": 4,
@@ -197,10 +197,10 @@
       "inputs": [],
       "outputs": [
         {
-          "name": "pipeline",
-          "type": "MINIMAX_H3_MLX_PIPELINE",
+          "name": "MINIMAX_H3_MLX",
+          "type": "MINIMAX_H3_MLX",
           "links": [
-            5
+            9
           ]
         }
       ],
@@ -208,70 +208,57 @@
         "Node name for S&R": "MiniMaxH3MLXLoader"
       },
       "widgets_values": [
-        "MiniMax-H3/FL2VA",
-        "MiniMax-H3-MLX-Argus-Calibrated-INT8",
-        "",
-        "MiniMax-H3-Turbo-v4-step600-EMA-MLX",
-        0,
-        1.0,
+        "MiniMax-H3-MLX-8bit",
         true,
-        false,
-        50,
-        0,
-        0,
-        "",
-        1.0,
-        0,
-        0.0
+        true,
+        true
       ]
     },
     {
       "id": 6,
       "type": "MiniMaxH3MLXGenerate",
       "pos": [
-        1200,
-        120
+        1120,
+        140
       ],
       "size": [
         440,
-        560
+        480
       ],
       "flags": {},
       "order": 5,
       "mode": 0,
       "inputs": [
         {
-          "name": "pipeline",
-          "type": "MINIMAX_H3_MLX_PIPELINE",
-          "link": 5
+          "name": "pipe",
+          "type": "MINIMAX_H3_MLX",
+          "link": 9
         },
         {
           "name": "width",
           "type": "INT",
+          "link": 7,
           "widget": {
             "name": "width"
-          },
-          "link": 6
+          }
         },
         {
           "name": "height",
           "type": "INT",
+          "link": 8,
           "widget": {
             "name": "height"
-          },
-          "link": 7
+          }
         },
         {
-          "name": "first_frame",
+          "name": "start_image",
           "type": "IMAGE",
-          "shape": 7,
-          "link": 8
+          "link": 5
         },
         {
-          "name": "last_frame",
+          "name": "end_image",
           "type": "IMAGE",
-          "shape": 7,
-          "link": 9
+          "link": 6
         }
       ],
       "outputs": [
@@ -280,21 +267,15 @@
           "type": "IMAGE",
           "links": [
             10,
-            12
+            11,
+            13
           ]
         },
         {
           "name": "audio",
           "type": "AUDIO",
           "links": [
-            22
-          ]
-        },
-        {
-          "name": "fps",
-          "type": "FLOAT",
-          "links": [
-            11
+            14
           ]
         }
       ],
@@ -302,20 +283,18 @@
         "Node name for S&R": "MiniMaxH3MLXGenerate"
       },
       "widgets_values": [
-        "Static locked-off studio camera, fixed focal length, eye-level full-body framing in a shadowless neutral mid-grey void. The standing person slowly rotates 360 degrees in place on an invisible turntable at constant speed, completing one smooth uninterrupted full turn back to the exact starting pose. Completely frozen facial expression, arms, hands, clothing folds, and hairstyle; even diffused studio lighting with subtle natural fabric sheen; zero camera movement, zero background drift, zero cuts.",
-        5,
-        5,
+        "subject_definitions:\n<Picture 1> is the exact reference for a stationary posed figure.\n<Audio 1> contains only silence.\n\nsummary:\n[reference generation + audio reuse] A single continuous product turntable shot. The entire subject makes exactly one smooth 360-degree rotation around one vertical axis. Fixed camera and lighting.\n\nretention_analysis:\n<Picture 1>: fully_preserved - same proportions, pose, expression, clothing, materials and accessories. Return to the starting orientation.\n\ndetailed_description:\n[Shot 1] Keep the original framing and focal length throughout. Front view -> right profile (nose pointing screen-right) -> back view -> left profile (nose pointing screen-left) -> exact return to front view. All visible parts rotate together as a rigid object. Keep head crown and shoe soles inside frame with clear margin around them. Uniform neutral studio backdrop. No walking, blinking, speaking, breathing motion, wind, fabric animation, camera move, reverse turn, zoom, cut, extra objects, logos, or text.",
+        576,
+        1024,
+        124,
+        24,
+        20,
+        4.0,
+        2.5,
         42,
-        "fixed",
-        768,
-        768,
-        1,
-        1,
-        true,
-        true,
-        0.12,
-        0.75,
-        2,
+        "randomize",
+        1.0,
+        false,
         true
       ]
     },
@@ -323,12 +302,12 @@
       "id": 7,
       "type": "CreateVideo",
       "pos": [
-        1710,
-        40
+        1620,
+        60
       ],
       "size": [
-        260,
-        160
+        240,
+        110
       ],
       "flags": {},
       "order": 6,
@@ -340,18 +319,9 @@
           "link": 10
         },
         {
-          "name": "fps",
-          "type": "FLOAT",
-          "widget": {
-            "name": "fps"
-          },
-          "link": 11
-        },
-        {
           "name": "audio",
           "type": "AUDIO",
-          "shape": 7,
-          "link": 22
+          "link": 14
         }
       ],
       "outputs": [
@@ -359,7 +329,7 @@
           "name": "VIDEO",
           "type": "VIDEO",
           "links": [
-            21
+            15
           ]
         }
       ],
@@ -374,12 +344,12 @@
       "id": 8,
       "type": "SaveVideo",
       "pos": [
-        2020,
-        40
+        1910,
+        60
       ],
       "size": [
-        340,
-        260
+        280,
+        120
       ],
       "flags": {},
       "order": 7,
@@ -388,87 +358,43 @@
         {
           "name": "video",
           "type": "VIDEO",
-          "link": 21
+          "link": 15
         }
       ],
-      "outputs": [
-        {
-          "name": "video",
-          "type": "VIDEO",
-          "links": []
-        }
-      ],
+      "outputs": [],
       "properties": {
         "Node name for S&R": "SaveVideo"
       },
       "widgets_values": [
-        "worldbuilding/openpersongs_turnaround",
-        "mp4",
+        "video/openpersongs_turnaround",
+        "auto",
         "auto"
       ]
     },
     {
       "id": 9,
-      "type": "AtlantisVideoKeyframeSample",
+      "type": "RemoveBackground",
       "pos": [
-        1710,
-        350
+        1620,
+        260
       ],
       "size": [
-        320,
-        100
+        280,
+        90
       ],
       "flags": {},
       "order": 8,
       "mode": 0,
       "inputs": [
         {
-          "name": "images",
-          "type": "IMAGE",
-          "link": 12
-        }
-      ],
-      "outputs": [
-        {
-          "name": "keyframes",
-          "type": "IMAGE",
-          "links": [
-            14,
-            16
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "AtlantisVideoKeyframeSample"
-      },
-      "widgets_values": [
-        20
-      ]
-    },
-    {
-      "id": 10,
-      "type": "RemoveBackground",
-      "pos": [
-        2080,
-        350
-      ],
-      "size": [
-        260,
-        90
-      ],
-      "flags": {},
-      "order": 9,
-      "mode": 0,
-      "inputs": [
-        {
           "name": "bg_removal_model",
           "type": "BACKGROUND_REMOVAL",
-          "link": 13
+          "link": 12
         },
         {
           "name": "image",
           "type": "IMAGE",
-          "link": 14
+          "link": 11
         }
       ],
       "outputs": [
@@ -476,7 +402,7 @@
           "name": "mask",
           "type": "MASK",
           "links": [
-            18
+            16
           ]
         }
       ],
@@ -485,571 +411,215 @@
       }
     },
     {
-      "id": 11,
-      "type": "LoadDA3Model",
+      "id": 10,
+      "type": "OpenPersonGSTurnaroundDewarp",
       "pos": [
-        1710,
-        510
+        1960,
+        240
       ],
       "size": [
-        320,
-        100
+        360,
+        230
       ],
       "flags": {},
-      "order": 10,
+      "order": 9,
       "mode": 0,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 13
+        },
+        {
+          "name": "masks",
+          "type": "MASK",
+          "link": 16
+        }
+      ],
       "outputs": [
         {
-          "name": "DA3_MODEL",
-          "type": "DA3_MODEL",
+          "name": "dewarped_images",
+          "type": "IMAGE",
           "links": [
-            15
+            17
           ]
+        },
+        {
+          "name": "dewarped_masks",
+          "type": "MASK",
+          "links": [
+            18
+          ]
+        },
+        {
+          "name": "before_after_preview",
+          "type": "IMAGE",
+          "links": [
+            19
+          ]
+        },
+        {
+          "name": "dewarp_report_json",
+          "type": "STRING",
+          "links": []
         }
       ],
       "properties": {
-        "Node name for S&R": "LoadDA3Model"
+        "Node name for S&R": "OpenPersonGSTurnaroundDewarp"
       },
       "widgets_values": [
-        "depth_anything_3_base.safetensors",
-        "fp32"
+        0.85,
+        0.58,
+        9,
+        true,
+        24.0
       ]
     },
     {
-      "id": 12,
-      "type": "DA3Inference",
+      "id": 11,
+      "type": "PreviewImage",
       "pos": [
-        2080,
-        500
+        1960,
+        520
       ],
       "size": [
-        340,
-        210
+        360,
+        220
+      ],
+      "title": "Stage 04 Limb/Sole Dewarp (Before | After | Diff x4)",
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 19
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 12,
+      "type": "OpenPersonGSTurntableCalibrate",
+      "pos": [
+        2380,
+        200
+      ],
+      "size": [
+        380,
+        380
       ],
       "flags": {},
       "order": 11,
       "mode": 0,
       "inputs": [
         {
-          "name": "da3_model",
-          "type": "DA3_MODEL",
-          "link": 15
-        },
-        {
-          "name": "image",
+          "name": "images",
           "type": "IMAGE",
-          "link": 16
-        }
-      ],
-      "outputs": [
-        {
-          "name": "da3_geometry",
-          "type": "DA3_GEOMETRY",
-          "links": [
-            17
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "DA3Inference"
-      },
-      "widgets_values": [
-        504,
-        "upper_bound_resize",
-        "multiview",
-        "saddle_balanced",
-        "cam_dec"
-      ]
-    },
-    {
-      "id": 13,
-      "type": "AtlantisMultiViewDA3ToSplat",
-      "pos": [
-        2480,
-        350
-      ],
-      "size": [
-        380,
-        310
-      ],
-      "flags": {},
-      "order": 12,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "da3_geometry",
-          "type": "DA3_GEOMETRY",
           "link": 17
         },
         {
-          "name": "foreground_masks",
+          "name": "masks",
           "type": "MASK",
-          "shape": 7,
           "link": 18
         }
       ],
       "outputs": [
         {
-          "name": "splat",
+          "name": "init_splat",
           "type": "SPLAT",
+          "links": [
+            20
+          ]
+        },
+        {
+          "name": "colmap_dataset_dir",
+          "type": "STRING",
+          "links": [
+            21,
+            24
+          ]
+        },
+        {
+          "name": "selected_images",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "selected_masks",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "name": "seam_gap_start_deg",
+          "type": "FLOAT",
+          "links": [
+            29
+          ]
+        },
+        {
+          "name": "seam_gap_end_deg",
+          "type": "FLOAT",
           "links": [
             30
           ]
         },
         {
-          "name": "ply_file",
-          "type": "FILE_3D_SPLAT_ANY",
-          "links": []
-        },
-        {
-          "name": "brush_dataset_dir",
-          "type": "STRING",
-          "links": [
-            20,
-            31
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "AtlantisMultiViewDA3ToSplat"
-      },
-      "widgets_values": [
-        0.5,
-        2,
-        0.15,
-        0.05,
-        256,
-        1.2,
-        250000,
-        true,
-        "worldbuilding/brush_datasets/openpersongs_person"
-      ]
-    },
-    {
-      "id": 15,
-      "type": "SplatToMesh",
-      "pos": [
-        3920,
-        620
-      ],
-      "size": [
-        340,
-        280
-      ],
-      "flags": {},
-      "order": 14,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "splat",
-          "type": "SPLAT",
-          "link": 23
-        }
-      ],
-      "outputs": [
-        {
-          "name": "mesh",
-          "type": "MESH",
-          "links": [
-            24
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "SplatToMesh"
-      },
-      "widgets_values": [
-        320,
-        5,
-        3,
-        0.45,
-        500,
-        0.02,
-        2.0,
-        true,
-        20.0
-      ]
-    },
-    {
-      "id": 16,
-      "type": "SaveGLB",
-      "pos": [
-        4320,
-        620
-      ],
-      "size": [
-        380,
-        320
-      ],
-      "flags": {},
-      "order": 15,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "mesh",
-          "type": "MESH",
-          "link": 24
-        }
-      ],
-      "outputs": [],
-      "properties": {
-        "Node name for S&R": "SaveGLB"
-      },
-      "widgets_values": [
-        "worldbuilding/openpersongs_refined_mesh",
-        ""
-      ]
-    },
-    {
-      "id": 17,
-      "type": "MarkdownNote",
-      "pos": [
-        40,
-        -240
-      ],
-      "size": [
-        1460,
-        290
-      ],
-      "flags": {},
-      "order": 0,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [],
-      "title": "OpenPersonGS \u2192 Apple Silicon MLX Pipeline (Turnaround + Stage 06B SH2 Refine + Multi-Elevation QA)",
-      "properties": {},
-      "widgets_values": [
-        "## Full OpenPersonGS -> 100% Pure Apple Silicon MLX Pipeline (Stage 05 Unfrozen 3DGS + Stage 06B SH2 + QA Sweep)\n1. **Fixed-Camera 360\u00b0 Self-Rotation Turnaround:** Portrait \u2192 BiRefNet neutral void \u2192 `MiniMaxH3MLXGenerate` (FL2V locked-camera turnaround prompt).\n2. **Multi-View Pose & Initial Cloud:** Sharp keyframes \u2192 BiRefNet masks + `DA3Inference` (`multiview`, `fp32`) \u2192 `AtlantisMultiViewDA3ToSplat` (initial splat + COLMAP+RGBA dataset).\n3. **Stage 05 Full Unfrozen 3DGS Training (`MLX3D 3DGS Splat Trainer`, MIT \u2014 `amirhossein-razlighi/mlx3D`):** Optimizes `positions`, `scales`, `rotations`, `opacities`, and `SH3` with adaptive density control (clone/split/prune), `transparent` alpha supervision, and per-view appearance compensation \u2014 **100% inside ComfyUI on Apple Metal, zero external CLI**.\n4. **Stage 06B Frozen-Geometry MLX Metal SH2 Sheen Refine (`AtlantisSplatSH2RefineMLX`):** Locks geometry and refines directional SH2 sheen with exact `11\u00d711` Gaussian SSIM + optional protected skin/face splat freezing. *(Insert `AtlantisSplatDefectSurgery` before Stage 06B to prune/shrink any stray floaters with exact visibility attribution.)*\n5. **Stage 06C Multi-Elevation QA Sweep (`AtlantisSplatQASweep`):** Renders `0\u00b0 / +18\u00b0 / -15\u00b0` SH2 contact sheet + saves refined `.ply` & `.glb`.\n- **Min Unified RAM:** **64 GB** (`48 GB` with `stream_blocks=True`) for full MiniMax-H3 turnaround; **16 GB** for Stage 05/06/QA on an existing dataset.\n- **Credits & Licenses:** `amirhossein-razlighi/mlx3D` (MIT), `justianbuilds/OpenPersonGS` (MIT inspiration), `MiniMax-H3` (Community License), `DA3` (Apache-2.0), `BiRefNet` (MIT)."
-      ]
-    },
-    {
-      "id": 18,
-      "type": "AtlantisSplatSH2RefineMLX",
-      "pos": [
-        3420,
-        260
-      ],
-      "size": [
-        430,
-        520
-      ],
-      "flags": {},
-      "order": 13,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "splat",
-          "type": "SPLAT",
-          "link": 32
-        },
-        {
-          "name": "colmap_dataset_dir",
-          "type": "STRING",
-          "widget": {
-            "name": "colmap_dataset_dir"
-          },
-          "link": 20
-        },
-        {
-          "name": "target_images",
-          "type": "IMAGE",
-          "shape": 7,
-          "link": null
-        },
-        {
-          "name": "refine_masks",
-          "type": "MASK",
-          "shape": 7,
-          "link": null
-        },
-        {
-          "name": "protect_masks",
-          "type": "MASK",
-          "shape": 7,
-          "link": null
-        },
-        {
-          "name": "camera_info",
-          "type": "LOAD3D_CAMERA",
-          "shape": 7,
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "name": "splat",
-          "type": "SPLAT",
-          "links": [
-            23,
-            25,
-            26
-          ]
-        },
-        {
-          "name": "before_after_target",
-          "type": "IMAGE",
-          "links": [
-            27
-          ]
-        },
-        {
-          "name": "initial_psnr",
-          "type": "FLOAT",
-          "links": []
-        },
-        {
-          "name": "final_psnr",
-          "type": "FLOAT",
-          "links": []
-        },
-        {
-          "name": "report_json",
+          "name": "camera_check_json",
           "type": "STRING",
           "links": []
         }
       ],
       "properties": {
-        "Node name for S&R": "AtlantisSplatSH2RefineMLX"
+        "Node name for S&R": "OpenPersonGSTurntableCalibrate"
       },
       "widgets_values": [
-        "",
-        600,
-        0.015,
-        0.35,
-        0.2,
-        0.002,
-        false,
-        0.15,
-        16,
-        512,
+        60,
+        12,
+        576,
+        32.0,
         0.0,
-        1.0,
-        35.0,
-        "#808080"
+        56,
+        96,
+        0.45,
+        0.88,
+        120000,
+        true,
+        "openpersongs_colmap"
       ]
     },
     {
-      "id": 19,
-      "type": "PreviewImage",
-      "pos": [
-        3920,
-        -40
-      ],
-      "size": [
-        420,
-        260
-      ],
-      "flags": {},
-      "order": 14,
-      "mode": 0,
-      "title": "Before | After SH2 | Target (View 0)",
-      "inputs": [
-        {
-          "name": "images",
-          "type": "IMAGE",
-          "link": 27
-        }
-      ],
-      "outputs": [],
-      "properties": {
-        "Node name for S&R": "PreviewImage"
-      }
-    },
-    {
-      "id": 20,
-      "type": "AtlantisSplatQASweep",
-      "pos": [
-        3920,
-        260
-      ],
-      "size": [
-        360,
-        290
-      ],
-      "flags": {},
-      "order": 15,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "splat",
-          "type": "SPLAT",
-          "link": 25
-        }
-      ],
-      "outputs": [
-        {
-          "name": "sweep_images",
-          "type": "IMAGE",
-          "links": []
-        },
-        {
-          "name": "contact_sheet",
-          "type": "IMAGE",
-          "links": [
-            28
-          ]
-        },
-        {
-          "name": "qa_report_json",
-          "type": "STRING",
-          "links": []
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "AtlantisSplatQASweep"
-      },
-      "widgets_values": [
-        512,
-        512,
-        8,
-        "0, 18, -15",
-        1.0,
-        35.0,
-        1.0,
-        "#808080"
-      ]
-    },
-    {
-      "id": 21,
-      "type": "PreviewImage",
-      "pos": [
-        4340,
-        260
-      ],
-      "size": [
-        520,
-        320
-      ],
-      "flags": {},
-      "order": 16,
-      "mode": 0,
-      "title": "QA Multi-Elevation Contact Sheet (0\u00b0 / +18\u00b0 / -15\u00b0)",
-      "inputs": [
-        {
-          "name": "images",
-          "type": "IMAGE",
-          "link": 28
-        }
-      ],
-      "outputs": [],
-      "properties": {
-        "Node name for S&R": "PreviewImage"
-      }
-    },
-    {
-      "id": 22,
-      "type": "SplatToFile3D",
-      "pos": [
-        3920,
-        960
-      ],
-      "size": [
-        260,
-        90
-      ],
-      "flags": {},
-      "order": 17,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "splat",
-          "type": "SPLAT",
-          "link": 26
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model_3d",
-          "type": "FILE_3D_SPLAT_ANY",
-          "links": [
-            29
-          ]
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "SplatToFile3D"
-      },
-      "widgets_values": [
-        "ply"
-      ]
-    },
-    {
-      "id": 23,
-      "type": "Save3D",
-      "pos": [
-        4240,
-        960
-      ],
-      "size": [
-        340,
-        160
-      ],
-      "flags": {},
-      "order": 18,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "model_3d",
-          "type": "FILE_3D_SPLAT_ANY",
-          "link": 29
-        }
-      ],
-      "outputs": [],
-      "properties": {
-        "Node name for S&R": "Save3D"
-      },
-      "widgets_values": [
-        "worldbuilding/openpersongs_refined_sh2",
-        ""
-      ]
-    },
-    {
-      "id": 24,
+      "id": 13,
       "type": "MLX3DSplatTrainer",
       "pos": [
-        2920,
-        260
+        2830,
+        140
       ],
       "size": [
-        440,
-        560
+        400,
+        540
       ],
+      "title": "Stage 05: Full Unfrozen MLX3D Training (Switch preset to openpersongs_v2_studio for 1.65M Studio)",
       "flags": {},
-      "order": 13,
+      "order": 12,
       "mode": 0,
       "inputs": [
         {
           "name": "colmap_dataset_dir",
           "type": "STRING",
+          "link": 21,
           "widget": {
             "name": "colmap_dataset_dir"
-          },
-          "link": 31
+          }
         },
         {
           "name": "init_splat",
           "type": "SPLAT",
-          "shape": 7,
-          "link": 30
-        },
-        {
-          "name": "target_images",
-          "type": "IMAGE",
-          "shape": 7,
-          "link": null
-        },
-        {
-          "name": "target_masks",
-          "type": "MASK",
-          "shape": 7,
-          "link": null
-        },
-        {
-          "name": "camera_info",
-          "type": "LOAD3D_CAMERA",
-          "shape": 7,
-          "link": null
+          "link": 20
         }
       ],
       "outputs": [
@@ -1057,13 +627,17 @@
           "name": "splat",
           "type": "SPLAT",
           "links": [
-            32
+            22,
+            23,
+            33
           ]
         },
         {
           "name": "before_after_target",
           "type": "IMAGE",
-          "links": []
+          "links": [
+            25
+          ]
         },
         {
           "name": "initial_psnr",
@@ -1087,8 +661,8 @@
       "widgets_values": [
         "",
         "vanilla",
-        1500,
-        3,
+        6400,
+        2,
         150000,
         0.2,
         "transparent",
@@ -1096,29 +670,479 @@
         true,
         true,
         true,
-        200,
-        1200,
+        400,
+        4800,
         100,
-        20,
-        512,
+        60,
+        576,
         0.0,
         1.0,
-        35.0,
-        false
+        32.0,
+        false,
+        "openpersongs_base_corrected"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "PreviewImage",
+      "pos": [
+        2830,
+        730
+      ],
+      "size": [
+        400,
+        220
+      ],
+      "title": "Stage 05 Base 3DGS (Before | After | Target)",
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 25
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 15,
+      "type": "AtlantisSplatSH2RefineMLX",
+      "pos": [
+        3300,
+        140
+      ],
+      "size": [
+        380,
+        430
+      ],
+      "title": "Stage 06B: Frozen-Geometry SH2 Directional Sheen (1,800 steps)",
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 22
+        },
+        {
+          "name": "colmap_dataset_dir",
+          "type": "STRING",
+          "link": 24,
+          "widget": {
+            "name": "colmap_dataset_dir"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "refined_splat",
+          "type": "SPLAT",
+          "links": [
+            26,
+            27,
+            28,
+            32
+          ]
+        },
+        {
+          "name": "before_after_target",
+          "type": "IMAGE",
+          "links": [
+            31
+          ]
+        },
+        {
+          "name": "initial_psnr",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "final_psnr",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisSplatSH2RefineMLX"
+      },
+      "widgets_values": [
+        "",
+        1800,
+        0.008,
+        0.35,
+        0.2,
+        0.001,
+        false,
+        0.35,
+        24,
+        576,
+        0.0,
+        1.0,
+        32.0,
+        "#000000"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "PreviewImage",
+      "pos": [
+        3300,
+        620
+      ],
+      "size": [
+        380,
+        220
+      ],
+      "title": "Stage 06B SH2 Sheen (Before | After | Target)",
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 31
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 17,
+      "type": "AtlantisSplatQASweep",
+      "pos": [
+        3750,
+        140
+      ],
+      "size": [
+        380,
+        360
+      ],
+      "title": "Stage 07: Multi-Elevation QA Sweep (A|B + Floater Audit + 0.5-deg Seam Probe)",
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 26
+        },
+        {
+          "name": "seam_gap_start_deg",
+          "type": "FLOAT",
+          "link": 29,
+          "widget": {
+            "name": "seam_gap_start_deg"
+          }
+        },
+        {
+          "name": "seam_gap_end_deg",
+          "type": "FLOAT",
+          "link": 30,
+          "widget": {
+            "name": "seam_gap_end_deg"
+          }
+        },
+        {
+          "name": "before_splat",
+          "type": "SPLAT",
+          "link": 23
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sweep_images",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "contact_sheet",
+          "type": "IMAGE",
+          "links": [
+            35
+          ]
+        },
+        {
+          "name": "qa_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AtlantisSplatQASweep"
+      },
+      "widgets_values": [
+        512,
+        768,
+        8,
+        "0, 18, -15",
+        1.0,
+        32.0,
+        1.0,
+        "#2b282a",
+        "quick",
+        0.0,
+        0.0,
+        117
+      ]
+    },
+    {
+      "id": 18,
+      "type": "PreviewImage",
+      "pos": [
+        4200,
+        140
+      ],
+      "size": [
+        440,
+        320
+      ],
+      "title": "Stage 07 QA Contact Sheet (A|B \u00b7 0 / +18 / -15 deg)",
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 35
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 19,
+      "type": "OpenPersonGSOfflineViewerExport",
+      "pos": [
+        3750,
+        560
+      ],
+      "size": [
+        380,
+        260
+      ],
+      "title": "Stage 08: Self-Contained Offline WebGL2 Viewer (A/B + G SH2 + I Photo)",
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 32
+        },
+        {
+          "name": "before_splat",
+          "type": "SPLAT",
+          "link": 33
+        },
+        {
+          "name": "reference_image",
+          "type": "IMAGE",
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "viewer_html_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "export_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "OpenPersonGSOfflineViewerExport"
+      },
+      "widgets_values": [
+        "OpenPersonGS \u00b7 Apple Silicon MLX",
+        "Base (Stage 05)",
+        "SH2 Studio (Stage 06B)",
+        "#2b282a",
+        350000,
+        "openpersongs_viewer"
+      ]
+    },
+    {
+      "id": 20,
+      "type": "SplatToFile3D",
+      "pos": [
+        4200,
+        520
+      ],
+      "size": [
+        220,
+        80
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file3d",
+          "type": "FILE3D_PLY",
+          "links": [
+            36
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SplatToFile3D"
+      },
+      "widgets_values": [
+        "ply"
+      ]
+    },
+    {
+      "id": 21,
+      "type": "Save3D",
+      "pos": [
+        4470,
+        520
+      ],
+      "size": [
+        260,
+        120
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "file3d",
+          "type": "FILE3D_PLY",
+          "link": 36
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "3d/openpersongs_studio_sh2"
+      ]
+    },
+    {
+      "id": 22,
+      "type": "SplatToMesh",
+      "pos": [
+        4200,
+        680
+      ],
+      "size": [
+        240,
+        110
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 28
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "links": [
+            280
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SplatToMesh"
+      },
+      "widgets_values": [
+        128,
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "id": 23,
+      "type": "SaveGLB",
+      "pos": [
+        4490,
+        680
+      ],
+      "size": [
+        240,
+        100
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "mesh",
+          "type": "MESH",
+          "link": 280
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveGLB"
+      },
+      "widgets_values": [
+        "3d/openpersongs_mesh"
+      ]
+    },
+    {
+      "id": 24,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        660
+      ],
+      "size": [
+        640,
+        320
+      ],
+      "title": "OpenPersonGS -> Apple Silicon MLX (Full 1:1 8-Stage Parity)",
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "### OpenPersonGS 1:1 Apple Silicon MLX Pipeline (MIT)\nMethodology credited to **justianbuilds/OpenPersonGS (MIT)** + **amirhossein-razlighi/mlx3D (MIT)**.\n\n1. **Stage 01 (Turnaround):** `MiniMaxH3MLXGenerate` with fixed-camera rigid 360\u00b0 self-rotation (`576\u00d71024`, 124f, 24fps, no Orbit LoRA).\n2. **Stage 02 (Matting):** Full-frame `RemoveBackground` (`birefnet.safetensors`) preserving exact optical center.\n3. **Stage 04 (Limb/Sole Dewarp):** `OpenPersonGSTurnaroundDewarp` stabilizes ankle lateral sway & sole vertical bobbing.\n4. **Stage 02-03 (Open-Arc Calibration & Visual Hull):** `OpenPersonGSTurntableCalibrate` keeps real open-arc yaw (`~342\u00b0`), runs `camera_check` audit, and carves a clean multi-view Visual Hull SPLAT + COLMAP dataset.\n5. **Stage 05 (Unfrozen 3DGS):** `MLX3DSplatTrainer` (`openpersongs_base_corrected` default; switch to `openpersongs_v2_studio` for 1024px / 10K steps / 1.65M Studio).\n6. **Stage 06B (SH2 Sheen):** `AtlantisSplatSH2RefineMLX` (1,800 Metal steps, frozen geometry).\n7. **Stage 07 (QA Sweep):** `AtlantisSplatQASweep` (switch `sweep_mode` to `full_1080` for certified 1,080-view floater/border/seam-gap audit + same-camera A|B compare).\n8. **Stage 08 (Offline Viewer):** `OpenPersonGSOfflineViewerExport` saves a single-file offline WebGL2 HTML viewer (`A/B`, `G` SH2 toggle, `I` source photo).\n\n**Hardware:** Recommended 32 GB+ Apple Silicon (`openpersongs_base_corrected`), 64 GB+ for `openpersongs_v2_studio` (1.65M splats)."
       ]
     }
   ],
   "links": [
     [
       1,
-      2,
-      0,
-      3,
-      0,
-      "BACKGROUND_REMOVAL"
-    ],
-    [
-      2,
       1,
       0,
       3,
@@ -1126,12 +1150,20 @@
       "IMAGE"
     ],
     [
-      3,
+      2,
       1,
       0,
       4,
       0,
       "IMAGE"
+    ],
+    [
+      3,
+      2,
+      0,
+      3,
+      0,
+      "BACKGROUND_REMOVAL"
     ],
     [
       4,
@@ -1143,43 +1175,43 @@
     ],
     [
       5,
-      5,
+      4,
       0,
       6,
-      0,
-      "MINIMAX_H3_MLX_PIPELINE"
+      3,
+      "IMAGE"
     ],
     [
       6,
       4,
-      2,
+      0,
       6,
-      1,
-      "INT"
+      4,
+      "IMAGE"
     ],
     [
       7,
       4,
-      3,
-      6,
       2,
+      6,
+      1,
       "INT"
     ],
     [
       8,
       4,
-      0,
-      6,
       3,
-      "IMAGE"
+      6,
+      2,
+      "INT"
     ],
     [
       9,
-      4,
+      5,
       0,
       6,
-      4,
-      "IMAGE"
+      0,
+      "MINIMAX_H3_MLX"
     ],
     [
       10,
@@ -1192,69 +1224,37 @@
     [
       11,
       6,
-      2,
-      7,
-      1,
-      "FLOAT"
-    ],
-    [
-      12,
-      6,
       0,
       9,
-      0,
+      1,
       "IMAGE"
     ],
     [
-      13,
+      12,
       2,
       0,
-      10,
+      9,
       0,
       "BACKGROUND_REMOVAL"
     ],
     [
-      14,
-      9,
+      13,
+      6,
       0,
       10,
-      1,
+      0,
       "IMAGE"
+    ],
+    [
+      14,
+      6,
+      1,
+      7,
+      1,
+      "AUDIO"
     ],
     [
       15,
-      11,
-      0,
-      12,
-      0,
-      "DA3_MODEL"
-    ],
-    [
-      16,
-      9,
-      0,
-      12,
-      1,
-      "IMAGE"
-    ],
-    [
-      17,
-      12,
-      0,
-      13,
-      0,
-      "DA3_GEOMETRY"
-    ],
-    [
-      18,
-      10,
-      0,
-      13,
-      1,
-      "MASK"
-    ],
-    [
-      21,
       7,
       0,
       8,
@@ -1262,110 +1262,190 @@
       "VIDEO"
     ],
     [
-      22,
-      6,
+      16,
+      9,
+      0,
+      10,
       1,
-      7,
+      "MASK"
+    ],
+    [
+      17,
+      10,
+      0,
+      12,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      10,
+      1,
+      12,
+      1,
+      "MASK"
+    ],
+    [
+      19,
+      10,
       2,
-      "AUDIO"
+      11,
+      0,
+      "IMAGE"
     ],
     [
       20,
+      12,
+      0,
       13,
-      2,
-      18,
       1,
+      "SPLAT"
+    ],
+    [
+      21,
+      12,
+      1,
+      13,
+      0,
       "STRING"
     ],
     [
-      23,
-      18,
+      22,
+      13,
       0,
       15,
       0,
+      "SPLAT"
+    ],
+    [
+      23,
+      13,
+      0,
+      17,
+      3,
       "SPLAT"
     ],
     [
       24,
+      12,
+      1,
       15,
-      0,
-      16,
-      0,
-      "MESH"
+      1,
+      "STRING"
     ],
     [
       25,
-      18,
+      13,
+      1,
+      14,
       0,
-      20,
-      0,
-      "SPLAT"
+      "IMAGE"
     ],
     [
       26,
-      18,
+      15,
       0,
-      22,
+      17,
       0,
       "SPLAT"
     ],
     [
       27,
-      18,
-      1,
-      19,
+      15,
       0,
-      "IMAGE"
+      20,
+      0,
+      "SPLAT"
     ],
     [
       28,
-      20,
+      15,
+      0,
+      22,
+      0,
+      "SPLAT"
+    ],
+    [
+      29,
+      12,
+      4,
+      17,
       1,
-      21,
+      "FLOAT"
+    ],
+    [
+      30,
+      12,
+      5,
+      17,
+      2,
+      "FLOAT"
+    ],
+    [
+      31,
+      15,
+      1,
+      16,
       0,
       "IMAGE"
     ],
     [
-      29,
+      32,
+      15,
+      0,
+      19,
+      0,
+      "SPLAT"
+    ],
+    [
+      33,
+      13,
+      0,
+      19,
+      1,
+      "SPLAT"
+    ],
+    [
+      34,
+      1,
+      0,
+      19,
+      2,
+      "IMAGE"
+    ],
+    [
+      35,
+      17,
+      1,
+      18,
+      0,
+      "IMAGE"
+    ],
+    [
+      36,
+      20,
+      0,
+      21,
+      0,
+      "FILE3D_PLY"
+    ],
+    [
+      280,
       22,
       0,
       23,
       0,
-      "FILE_3D_SPLAT_ANY"
-    ],
-    [
-      30,
-      13,
-      0,
-      24,
-      1,
-      "SPLAT"
-    ],
-    [
-      31,
-      13,
-      2,
-      24,
-      0,
-      "STRING"
-    ],
-    [
-      32,
-      24,
-      0,
-      18,
-      0,
-      "SPLAT"
+      "MESH"
     ]
   ],
   "groups": [],
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.6,
+      "scale": 0.45,
       "offset": [
-        0,
-        0
+        40,
+        40
       ]
     }
   },

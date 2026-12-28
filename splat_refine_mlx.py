@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Optional
 
+import cv2
 import folder_paths
 import mlx.core as mx
 import numpy as np
@@ -742,10 +743,16 @@ def _load_colmap_dataset_views(
 
     entries: list[tuple[np.ndarray, np.ndarray, int, str]] = []
     with open(img_txt_path, "r", encoding="utf-8") as f:
-        lines = [ln.strip() for ln in f if ln.strip() and not ln.strip().startswith("#")]
-    for i in range(0, len(lines), 2):
-        parts = lines[i].split()
+        lines = [ln.strip() for ln in f if not ln.lstrip().startswith("#")]
+    # Standard COLMAP images.txt has strict 2-line records: pose line + POINTS2D line (which may be blank)
+    idx = 0
+    while idx < len(lines):
+        if not lines[idx]:
+            idx += 1
+            continue
+        parts = lines[idx].split()
         if len(parts) < 10:
+            idx += 1
             continue
         qw, qx, qy, qz = float(parts[1]), float(parts[2]), float(parts[3]), float(parts[4])
         tx, ty, tz = float(parts[5]), float(parts[6]), float(parts[7])
@@ -755,6 +762,7 @@ def _load_colmap_dataset_views(
         rot = _quat_wxyz_to_rotmat_np(q)[0]
         trans = np.array([tx, ty, tz], dtype=np.float32)
         entries.append((rot, trans, cam_id, img_name))
+        idx += 2
 
     if not entries:
         raise ValueError(f"No image poses found in {img_txt_path}")
@@ -1298,6 +1306,26 @@ def run_splat_sh2_refine_mlx(
 # Stage 06 Part C: Multi-Elevation SH2 QA Render Sweep & Validation Report
 # ---------------------------------------------------------------------------
 
+def _inspect_silhouette_frame_np(alpha_01: np.ndarray, alpha_cutoff_byte: int = 117) -> dict[str, Any]:
+    """Exact OpenPersonGS scripts/sweep.py per-frame silhouette, border, and isolated-floater detector."""
+    mask = (np.clip(alpha_01 * 255.0, 0.0, 255.0) > float(alpha_cutoff_byte)).astype(np.uint8)
+    n_cc, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if n_cc <= 1:
+        return {"empty": True, "area": 0, "isolated_px": 0, "border_px": 0, "margin": [0, 0, 0, 0]}
+    main = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    x, y, bw, bh, area = [int(v) for v in stats[main]]
+    envelope = cv2.dilate((lab == main).astype(np.uint8), np.ones((7, 7), np.uint8))
+    isolated = int(np.count_nonzero(mask > envelope))
+    border = int(mask[0].sum() + mask[-1].sum() + mask[1:-1, 0].sum() + mask[1:-1, -1].sum())
+    return {
+        "empty": False,
+        "margin": [x, y, int(mask.shape[1]) - x - bw, int(mask.shape[0]) - y - bh],
+        "area": area,
+        "isolated_px": isolated,
+        "border_px": border,
+    }
+
+
 def run_splat_qa_sweep_mlx(
     splat: Types.SPLAT,
     *,
@@ -1309,15 +1337,23 @@ def run_splat_qa_sweep_mlx(
     fov_deg: float = 35.0,
     splat_scale: float = 1.0,
     background: str = "#808080",
+    sweep_mode: str = "quick",
+    before_splat: Optional[Types.SPLAT] = None,
+    seam_gap_start_deg: float = 0.0,
+    seam_gap_end_deg: float = 0.0,
+    alpha_cutoff_byte: int = 117,
 ) -> tuple[torch.Tensor, torch.Tensor, str]:
-    """Render full view-dependent SH2 multi-elevation QA sweep, labeled contact sheet, and PLY diagnostics."""
+    """Render full view-dependent SH2 multi-elevation QA sweep (24-view quick or 1,080-view OpenPersonGS certified full),
+    per-frame silhouette/floater/border inspection, 0.5-deg seam-gap continuity probe, optional A/B comparison, and PLY diagnostics."""
     t0 = time.perf_counter()
     pos, scl, rot, opa, sh = _extract_splat_numpy(splat)
     n_splats = pos.shape[0]
     w_img = max(64, int(width))
     h_img = max(64, int(height))
-    n_yaws = max(1, min(36, int(yaw_steps)))
+    is_full = (sweep_mode or "quick").strip().lower() in ("full", "full_1080")
+    n_yaws = 360 if is_full else max(1, min(36, int(yaw_steps)))
     bg_rgb = _hex_to_rgb_tuple(background)
+    cutoff = max(1, min(254, int(alpha_cutoff_byte)))
 
     elevs: list[float] = []
     for tok in (elevations_csv or "0, 18, -15").split(","):
@@ -1330,9 +1366,10 @@ def run_splat_qa_sweep_mlx(
     if not elevs:
         elevs = [0.0, 18.0, -15.0]
 
-    # Geometry & PLY health diagnostics (mirroring OpenPersonGS gaussian_ply.py checks)
+    # Geometry & PLY health diagnostics (exact OpenPersonGS gaussian_ply.py checks)
     finite_pos = bool(np.all(np.isfinite(pos)))
     finite_sh = bool(np.all(np.isfinite(sh)))
+    quat_err_max = float(np.max(np.abs(np.linalg.norm(rot.astype(np.float64), axis=1) - 1.0))) if n_splats > 0 else 0.0
     bbox_min = pos.min(axis=0).tolist() if n_splats > 0 else [0.0, 0.0, 0.0]
     bbox_max = pos.max(axis=0).tolist() if n_splats > 0 else [0.0, 0.0, 0.0]
     extents = [round(bbox_max[i] - bbox_min[i], 4) for i in range(3)]
@@ -1340,16 +1377,32 @@ def run_splat_qa_sweep_mlx(
     sh_degree = int(round(math.sqrt(max(k_sh, 1))) - 1)
     sh_rest_rms = float(np.sqrt(np.mean(sh[:, 1:, :] ** 2))) if (n_splats > 0 and k_sh > 1) else 0.0
 
+    b_data = None
+    if before_splat is not None:
+        b_pos, b_scl, b_rot, b_opa, b_sh = _extract_splat_numpy(before_splat)
+        b_data = (b_pos, b_scl, b_rot, b_opa, mx.array(b_sh))
+
     sh_mx = mx.array(sh)
     sweep_frames: list[np.ndarray] = []
     grid_rows: list[list[tuple[np.ndarray, str]]] = []
     coverage_by_elev: dict[str, float] = {}
 
+    total_views = 0
+    empty_views = 0
+    border_clip_views = 0
+    floater_views = 0
+    max_isolated_px = 0
+    risky_views: list[list[float]] = []
+    min_margins: Optional[list[int]] = None
+    ab_alerts_before = 0
+    ab_rgb_diffs: list[float] = []
+
+    sheet_stride = 45 if is_full else 1
     for elev in elevs:
         row_items: list[tuple[np.ndarray, str]] = []
         covs: list[float] = []
         for yi in range(n_yaws):
-            yaw = 360.0 * float(yi) / float(n_yaws)
+            yaw = float(yi) if is_full else (360.0 * float(yi) / float(n_yaws))
             cam = _camera_spec_from_orbit(
                 pos,
                 yaw_deg=yaw,
@@ -1364,34 +1417,122 @@ def run_splat_qa_sweep_mlx(
             img_mx, alpha_mx = _render_view_mlx(vc, rgb_vis, bg_rgb=bg_rgb)
             mx.synchronize()
             img_np = np.clip(np.asarray(img_mx, dtype=np.float32), 0.0, 1.0)
-            covs.append(float(np.mean(np.asarray(alpha_mx, dtype=np.float32) > 0.5)))
-            sweep_frames.append(img_np)
-            row_items.append((img_np, f"el={elev:+.0f} yaw={yaw:.0f}"))
+            alpha_np = np.clip(np.asarray(alpha_mx, dtype=np.float32), 0.0, 1.0)
+
+            stat = _inspect_silhouette_frame_np(alpha_np, alpha_cutoff_byte=cutoff)
+            total_views += 1
+            if stat["empty"]:
+                empty_views += 1
+            if stat["border_px"] > 0:
+                border_clip_views += 1
+            if stat["isolated_px"] > 0:
+                floater_views += 1
+                max_isolated_px = max(max_isolated_px, int(stat["isolated_px"]))
+            if stat["empty"] or stat["isolated_px"] > 0 or stat["border_px"] > 0:
+                risky_views.append([round(yaw, 1), round(elev, 1)])
+            if not stat["empty"]:
+                mg = stat["margin"]
+                min_margins = mg[:] if min_margins is None else [min(min_margins[k], mg[k]) for k in range(4)]
+
+            covs.append(float(np.mean(alpha_np > 0.5)))
+            keep_for_output = (not is_full) or (yi % sheet_stride == 0)
+            if keep_for_output:
+                if b_data is not None:
+                    b_pos, b_scl, b_rot, b_opa, b_sh_mx = b_data
+                    vcb = _project_splats_to_view_cache(b_pos, b_scl, b_rot, b_opa, cam, splat_scale=splat_scale)
+                    rgb_b = _eval_sh_colors_mx(b_sh_mx[vcb.vis_indices_mx], vcb.sh_basis_mx)
+                    img_b_mx, alpha_b_mx = _render_view_mlx(vcb, rgb_b, bg_rgb=bg_rgb)
+                    mx.synchronize()
+                    img_b = np.clip(np.asarray(img_b_mx, dtype=np.float32), 0.0, 1.0)
+                    stat_b = _inspect_silhouette_frame_np(np.clip(np.asarray(alpha_b_mx, dtype=np.float32), 0.0, 1.0), cutoff)
+                    if stat_b["empty"] or stat_b["isolated_px"] > 0 or stat_b["border_px"] > 0:
+                        ab_alerts_before += 1
+                    ab_rgb_diffs.append(float(np.mean(np.abs(img_np - img_b)) * 255.0))
+                    pair = np.concatenate([img_b, img_np], axis=1)
+                    sweep_frames.append(pair)
+                    row_items.append((pair, f"A|B el={elev:+.0f} y={yaw:.0f}"))
+                else:
+                    sweep_frames.append(img_np)
+                    flag = "!" if (stat["empty"] or stat["isolated_px"] or stat["border_px"]) else ""
+                    row_items.append((img_np, f"el={elev:+.0f} y={yaw:.0f}{flag}"))
         grid_rows.append(row_items)
         coverage_by_elev[f"{elev:+.0f}deg"] = round(float(np.mean(covs)), 4)
 
+    # Optional OpenPersonGS 0.5-deg seam-gap continuity motion probe
+    seam_probe_report: Optional[dict[str, Any]] = None
+    if float(seam_gap_end_deg) > float(seam_gap_start_deg) + 0.25:
+        gap_span = min(float(seam_gap_end_deg) - float(seam_gap_start_deg), 60.0)
+        n_probe = max(2, int(round(gap_span / 0.5)) + 1)
+        probe_yaws = [float(seam_gap_start_deg) + 0.5 * j for j in range(n_probe)]
+        motion_by_pitch: list[dict[str, Any]] = []
+        for elev in elevs:
+            last_rgb: Optional[np.ndarray] = None
+            diffs: list[float] = []
+            for pyaw in probe_yaws:
+                cam = _camera_spec_from_orbit(
+                    pos, yaw_deg=pyaw, pitch_deg=elev,
+                    distance_mult=distance_mult, fov_deg=fov_deg,
+                    width=min(w_img, 384), height=min(h_img, 512),
+                )
+                vc = _project_splats_to_view_cache(pos, scl, rot, opa, cam, splat_scale=splat_scale)
+                rgb_vis = _eval_sh_colors_mx(sh_mx[vc.vis_indices_mx], vc.sh_basis_mx)
+                img_mx, _ = _render_view_mlx(vc, rgb_vis, bg_rgb=bg_rgb)
+                mx.synchronize()
+                cur = np.clip(np.asarray(img_mx, dtype=np.float32), 0.0, 1.0) * 255.0
+                if last_rgb is not None:
+                    diffs.append(float(np.mean(np.abs(cur - last_rgb))))
+                last_rgb = cur
+            if diffs:
+                k_max = int(np.argmax(diffs))
+                motion_by_pitch.append(
+                    {
+                        "pitch": round(elev, 1),
+                        "worst_pair_yaw": [round(probe_yaws[k_max], 2), round(probe_yaws[k_max + 1], 2)],
+                        "mean_rgb_diff": round(float(np.mean(diffs)), 4),
+                        "p95_rgb_diff": round(float(np.percentile(diffs, 95.0)), 4),
+                        "max_rgb_diff": round(float(max(diffs)), 4),
+                    }
+                )
+        seam_probe_report = {
+            "range_deg": [round(float(seam_gap_start_deg), 2), round(float(seam_gap_start_deg) + gap_span, 2), 0.5],
+            "views_per_pitch": n_probe,
+            "by_pitch": motion_by_pitch,
+        }
+
     # Assemble labeled contact sheet (downscaled per tile so contact sheet stays crisp & manageable)
-    tile_w = min(w_img, 256)
-    tile_h = max(64, int(round(tile_w * (h_img / max(float(w_img), 1.0)))))
-    sheet = Image.new("RGB", (tile_w * n_yaws, tile_h * len(elevs)), color=(24, 24, 24))
+    n_cols = max(len(r) for r in grid_rows)
+    tile_w = min(w_img * (2 if b_data is not None else 1), 384 if b_data is not None else 256)
+    tile_h = max(64, int(round((tile_w / (2.0 if b_data is not None else 1.0)) * (h_img / max(float(w_img), 1.0)))))
+    sheet = Image.new("RGB", (tile_w * n_cols, tile_h * len(elevs)), color=(24, 24, 24))
     draw = ImageDraw.Draw(sheet)
     for r_idx, row_items in enumerate(grid_rows):
         for c_idx, (img_np, label) in enumerate(row_items):
             pil = Image.fromarray(np.round(img_np * 255.0).astype(np.uint8)).resize((tile_w, tile_h), Image.BILINEAR)
             ox, oy = c_idx * tile_w, r_idx * tile_h
             sheet.paste(pil, (ox, oy))
-            draw.rectangle([ox + 4, oy + 4, ox + 118, oy + 20], fill=(0, 0, 0))
-            draw.text((ox + 8, oy + 6), label, fill=(255, 255, 255))
+            draw.rectangle([ox + 4, oy + 4, ox + 132, oy + 20], fill=(0, 0, 0))
+            draw.text((ox + 8, oy + 6), label, fill=(255, 110, 110) if label.endswith("!") else (255, 255, 255))
 
     sheet_np = np.asarray(sheet, dtype=np.float32) / 255.0
     sweep_t = torch.from_numpy(np.ascontiguousarray(np.stack(sweep_frames, axis=0)))
     sheet_t = torch.from_numpy(np.ascontiguousarray(sheet_np))[None]
 
-    report = {
+    report: dict[str, Any] = {
+        "sweep_mode": "full_1080" if is_full else "quick",
+        "total_views_audited": int(total_views),
+        "zero_alerts": bool(len(risky_views) == 0),
+        "alert_count": int(len(risky_views)),
+        "empty_views": int(empty_views),
+        "border_clip_views": int(border_clip_views),
+        "floater_views": int(floater_views),
+        "max_isolated_floater_px": int(max_isolated_px),
+        "min_margin_ltrb_px": min_margins if min_margins is not None else [0, 0, 0, 0],
+        "risky_views_sample": risky_views[:24],
         "splat_count": int(n_splats),
         "sh_degree": sh_degree,
         "sh_rest_rms": round(sh_rest_rms, 5),
         "all_finite": bool(finite_pos and finite_sh),
+        "quaternion_error_max": round(quat_err_max, 6),
         "opacity_p50_p95": (
             [round(float(np.quantile(opa, 0.5)), 4), round(float(np.quantile(opa, 0.95)), 4)]
             if n_splats > 0
@@ -1408,6 +1549,13 @@ def run_splat_qa_sweep_mlx(
         "mean_coverage_by_elevation": coverage_by_elev,
         "elapsed_seconds": round(time.perf_counter() - t0, 3),
     }
+    if seam_probe_report is not None:
+        report["seam_gap_motion_probe"] = seam_probe_report
+    if b_data is not None:
+        report["ab_compare"] = {
+            "before_alerts_on_sampled_views": int(ab_alerts_before),
+            "mean_abs_rgb_diff_0_255": round(float(np.mean(ab_rgb_diffs)) if ab_rgb_diffs else 0.0, 4),
+        }
     return sweep_t, sheet_t, json.dumps(report, indent=2)
 
 
@@ -1416,6 +1564,30 @@ def run_splat_qa_sweep_mlx(
 # ---------------------------------------------------------------------------
 
 MLX3D_TRAIN_METHODS = ["vanilla", "2dgs", "mcmc"]
+
+MLX3D_QUALITY_PRESETS: dict[str, dict[str, Any]] = {
+    "custom": {},
+    "fast_preview": {
+        "steps": 1500, "sh_degree": 2, "max_gaussians": 150000,
+        "max_views": 24, "max_resolution": 512, "densify_from": 200, "densify_until": 1200,
+    },
+    "openpersongs_base_raw": {
+        "steps": 8500, "sh_degree": 0, "max_gaussians": 180000,
+        "max_views": 60, "max_resolution": 576, "densify_from": 500, "densify_until": 6000,
+    },
+    "openpersongs_base_corrected": {
+        "steps": 6400, "sh_degree": 0, "max_gaussians": 150000,
+        "max_views": 60, "max_resolution": 576, "densify_from": 400, "densify_until": 4800,
+    },
+    "openpersongs_v1_refine": {
+        "steps": 8500, "sh_degree": 0, "max_gaussians": 850000,
+        "max_views": 60, "max_resolution": 768, "densify_from": 500, "densify_until": 6500,
+    },
+    "openpersongs_v2_studio": {
+        "steps": 10000, "sh_degree": 2, "max_gaussians": 1650000,
+        "max_views": 60, "max_resolution": 1024, "densify_from": 500, "densify_until": 7500,
+    },
+}
 
 
 def _load_colmap_points3d_txt(dataset_dir: str) -> tuple[np.ndarray, np.ndarray]:
@@ -1448,6 +1620,7 @@ def run_mlx3d_splat_train(
     target_masks: Optional[torch.Tensor] = None,
     camera_info: Optional[Any] = None,
     method: str = "vanilla",
+    quality_preset: str = "custom",
     steps: int = 1500,
     sh_degree: int = 3,
     max_gaussians: int = 150000,
@@ -1468,6 +1641,15 @@ def run_mlx3d_splat_train(
     low_memory: bool = False,
 ) -> tuple[Types.SPLAT, torch.Tensor, float, float, str]:
     """Full unfrozen 3DGS / 2DGS / MCMC training on Apple Silicon Metal via amirhossein-razlighi/mlx3D (MIT)."""
+    preset_cfg = MLX3D_QUALITY_PRESETS.get((quality_preset or "custom").strip(), {})
+    if preset_cfg:
+        steps = int(preset_cfg["steps"])
+        sh_degree = int(preset_cfg["sh_degree"])
+        max_gaussians = int(preset_cfg["max_gaussians"])
+        max_views = int(preset_cfg["max_views"])
+        max_resolution = int(preset_cfg["max_resolution"])
+        densify_from = int(preset_cfg["densify_from"])
+        densify_until = int(preset_cfg["densify_until"])
     try:
         from mlx3d.cameras import Camera as MLX3DCamera
         from mlx3d.splatting import GaussianModel, GaussianTrainer, TrainerConfig

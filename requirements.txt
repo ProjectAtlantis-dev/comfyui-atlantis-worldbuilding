@@ -1,5 +1,7 @@
 mflux>=0.24.0
+mlx3d>=0.4.0
 numpy
+opencv-python
 Pillow
 scipy
 scikit-learn

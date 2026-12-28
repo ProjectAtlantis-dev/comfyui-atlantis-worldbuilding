@@ -1,0 +1,764 @@
+{
+  "id": "openpersongs-mlx-studio-v2-register-skin-hair",
+  "revision": 0,
+  "last_node_id": 14,
+  "last_link_id": 18,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Load3D",
+      "pos": [
+        40,
+        100
+      ],
+      "size": [
+        320,
+        280
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            2
+          ]
+        },
+        {
+          "name": "mesh_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "normal",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "links": [
+            7,
+            10
+          ]
+        },
+        {
+          "name": "recording_video",
+          "type": "VIDEO",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Load3D"
+      },
+      "widgets_values": [
+        "example.ply",
+        512,
+        512
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadSplat",
+      "pos": [
+        40,
+        430
+      ],
+      "size": [
+        320,
+        100
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "links": [
+            6,
+            15
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadSplat"
+      },
+      "widgets_values": [
+        "example.ply"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        580
+      ],
+      "size": [
+        320,
+        300
+      ],
+      "title": "Refined Candidate View / Reference Photo (+ Paint Zone Mask in Mask Editor)",
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            3,
+            8,
+            11
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            4,
+            9,
+            12
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example.png",
+        "image"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "OpenPersonGSMultiViewRegisterGate",
+      "pos": [
+        440,
+        80
+      ],
+      "size": [
+        380,
+        330
+      ],
+      "title": "Stage 05: 6-Metric Optical-Flow Multi-View Register Gate",
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "base_guide_images",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "name": "base_guide_masks",
+          "type": "MASK",
+          "link": 2
+        },
+        {
+          "name": "candidate_images",
+          "type": "IMAGE",
+          "link": 3
+        },
+        {
+          "name": "candidate_masks",
+          "type": "MASK",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "accepted_images",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "name": "accepted_masks",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "name": "audit_preview",
+          "type": "IMAGE",
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "accepted_count",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "registration_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "OpenPersonGSMultiViewRegisterGate"
+      },
+      "widgets_values": [
+        0.68,
+        0.83,
+        50.0,
+        0.54,
+        0.67,
+        1.32,
+        16.0,
+        0.75
+      ]
+    },
+    {
+      "id": 5,
+      "type": "PreviewImage",
+      "pos": [
+        880,
+        80
+      ],
+      "size": [
+        400,
+        240
+      ],
+      "title": "Registration Gate Audit (Base | Candidate | Registered)",
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 6,
+      "type": "OpenPersonGSStudioDetailMLX",
+      "pos": [
+        440,
+        470
+      ],
+      "size": [
+        380,
+        380
+      ],
+      "title": "Stage 06: Skin High-Freq Micro-Texture Transfer (sigma=1.75, target std=1.54)",
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 6
+        },
+        {
+          "name": "reference_image",
+          "type": "IMAGE",
+          "link": 8
+        },
+        {
+          "name": "zone_mask",
+          "type": "MASK",
+          "link": 9
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "refined_splat",
+          "type": "SPLAT",
+          "links": [
+            13
+          ]
+        },
+        {
+          "name": "before_after_ref",
+          "type": "IMAGE",
+          "links": [
+            14
+          ]
+        },
+        {
+          "name": "detail_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "OpenPersonGSStudioDetailMLX"
+      },
+      "widgets_values": [
+        "skin_micro_texture",
+        0.0,
+        0.0,
+        1.0,
+        35.0,
+        0.7,
+        1.75,
+        1.54,
+        1.0,
+        4.5,
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "pos": [
+        880,
+        370
+      ],
+      "size": [
+        400,
+        220
+      ],
+      "title": "Skin Micro-Texture (Before | After | Reference)",
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 14
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 8,
+      "type": "OpenPersonGSStudioDetailMLX",
+      "pos": [
+        880,
+        640
+      ],
+      "size": [
+        380,
+        380
+      ],
+      "title": "Stage 06: Directional Hair Strand Splats + Multi-View Voting",
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 13
+        },
+        {
+          "name": "reference_image",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "name": "zone_mask",
+          "type": "MASK",
+          "link": 12
+        },
+        {
+          "name": "camera_info",
+          "type": "LOAD3D_CAMERA",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "refined_splat",
+          "type": "SPLAT",
+          "links": [
+            16,
+            17
+          ]
+        },
+        {
+          "name": "before_after_ref",
+          "type": "IMAGE",
+          "links": [
+            18
+          ]
+        },
+        {
+          "name": "detail_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "OpenPersonGSStudioDetailMLX"
+      },
+      "widgets_values": [
+        "hair_strand_splats",
+        0.0,
+        0.0,
+        1.0,
+        35.0,
+        0.7,
+        1.75,
+        1.54,
+        1.0,
+        4.5,
+        ""
+      ]
+    },
+    {
+      "id": 9,
+      "type": "PreviewImage",
+      "pos": [
+        1340,
+        640
+      ],
+      "size": [
+        400,
+        220
+      ],
+      "title": "Hair Strand Splats (Before | After | Reference)",
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 18
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      }
+    },
+    {
+      "id": 10,
+      "type": "OpenPersonGSOfflineViewerExport",
+      "pos": [
+        1340,
+        320
+      ],
+      "size": [
+        380,
+        260
+      ],
+      "title": "Stage 08: A/B Offline WebGL2 Viewer (Before vs Studio Detail)",
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 16
+        },
+        {
+          "name": "before_splat",
+          "type": "SPLAT",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "viewer_html_path",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "export_report_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "OpenPersonGSOfflineViewerExport"
+      },
+      "widgets_values": [
+        "OpenPersonGS Studio V2 Detail A/B",
+        "Before",
+        "After Skin+Hair",
+        "#2b282a",
+        350000,
+        "openpersongs_studio_ab"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "SplatToFile3D",
+      "pos": [
+        1340,
+        100
+      ],
+      "size": [
+        220,
+        80
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "splat",
+          "type": "SPLAT",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file3d",
+          "type": "FILE3D_PLY",
+          "links": [
+            170
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SplatToFile3D"
+      },
+      "widgets_values": [
+        "ply"
+      ]
+    },
+    {
+      "id": 12,
+      "type": "Save3D",
+      "pos": [
+        1610,
+        100
+      ],
+      "size": [
+        260,
+        120
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "file3d",
+          "type": "FILE3D_PLY",
+          "link": 170
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Save3D"
+      },
+      "widgets_values": [
+        "3d/openpersongs_studio_v2_detail"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        920
+      ],
+      "size": [
+        780,
+        200
+      ],
+      "title": "OpenPersonGS Stage 05-06 Studio V2 Detail & Registration Gate (MIT)",
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "### OpenPersonGS Studio V2 Detail & Multi-View Registration (Apple Silicon MLX, MIT)\n- **Stage 05 (`OpenPersonGSMultiViewRegisterGate`):** Aligns & gates inpainted/refined multi-view candidates against base PLY guides (`initial_iou > 0.68`, `aligned_iou > 0.83`, `mean_gray_diff < 50`, `reliable_area > 0.54`, `width_ratio 0.67\u20131.32`, `median_flow < 16 px`).\n- **Stage 06 Skin (`OpenPersonGSStudioDetailMLX`, mode=`skin_micro_texture`):** Transfers high-frequency micro-texture (`RGB - GaussianBlur(sigma=1.75)`) onto visible skin splats without baking shadows (target std `1.54`).\n- **Stage 06 Hair (`OpenPersonGSStudioDetailMLX`, mode=`hair_strand_splats`):** Places anisotropic structure-tensor hair strand splats + optional COLMAP multi-view silhouette voting.\n- **Stage 08 (`OpenPersonGSOfflineViewerExport`):** Exports a single-file offline WebGL2 A/B viewer (`A`/`B`, `G` SH2 toggle)."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      1,
+      1,
+      4,
+      1,
+      "MASK"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      2,
+      "IMAGE"
+    ],
+    [
+      4,
+      3,
+      1,
+      4,
+      3,
+      "MASK"
+    ],
+    [
+      5,
+      4,
+      2,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      2,
+      0,
+      6,
+      0,
+      "SPLAT"
+    ],
+    [
+      7,
+      1,
+      4,
+      6,
+      3,
+      "LOAD3D_CAMERA"
+    ],
+    [
+      8,
+      3,
+      0,
+      6,
+      1,
+      "IMAGE"
+    ],
+    [
+      9,
+      3,
+      1,
+      6,
+      2,
+      "MASK"
+    ],
+    [
+      10,
+      1,
+      4,
+      8,
+      3,
+      "LOAD3D_CAMERA"
+    ],
+    [
+      11,
+      3,
+      0,
+      8,
+      1,
+      "IMAGE"
+    ],
+    [
+      12,
+      3,
+      1,
+      8,
+      2,
+      "MASK"
+    ],
+    [
+      13,
+      6,
+      0,
+      8,
+      0,
+      "SPLAT"
+    ],
+    [
+      14,
+      6,
+      1,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      15,
+      2,
+      0,
+      10,
+      1,
+      "SPLAT"
+    ],
+    [
+      16,
+      8,
+      0,
+      10,
+      0,
+      "SPLAT"
+    ],
+    [
+      17,
+      8,
+      0,
+      11,
+      0,
+      "SPLAT"
+    ],
+    [
+      18,
+      8,
+      1,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      170,
+      11,
+      0,
+      12,
+      0,
+      "FILE3D_PLY"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.55,
+      "offset": [
+        40,
+        40
+      ]
+    }
+  },
+  "version": 0.4
+}
